@@ -4,25 +4,25 @@ every number is the average of 5 runs
 
 A. create and finish N threads
   N            uthreads       pthreads
-  10              0.037          0.440   ms total
-  100             0.474          4.003   ms total
-  1000            5.232         24.274   ms total
-  10              3.666         44.027   us per thread
-  100             4.743         40.035   us per thread
-  1000            5.232         24.274   us per thread
+  10              0.041          0.309   ms total
+  100             0.374          5.368   ms total
+  1000            2.512         36.449   ms total
+  10              4.107         30.925   us per thread
+  100             3.742         53.681   us per thread
+  1000            2.512         36.449   us per thread
 
 B. cost of one context switch, 2 threads
           uthread_yield    sched_yield
-  2             761.306        384.957   ns per switch
-  kernel context switches in the last pthread run: 399965 for 400000 sched_yield calls
+  2             785.342        477.385   ns per switch
+  kernel context switches in the last pthread run: 400005 for 400000 sched_yield calls
 
 C. CPU-bound job of 800000000 steps split over T threads
   T            uthreads       pthreads
-  1             818.491        836.749   ms wall clock
-  2             783.697        416.658   ms wall clock
-  4             815.585        280.097   ms wall clock
+  1             958.683        874.554   ms wall clock
+  2             814.426        436.605   ms wall clock
+  4             858.638        274.030   ms wall clock
   1               1.000          1.000   times faster than T=1
-  2               1.044          2.008   times faster than T=1
-  4               1.004          2.987   times faster than T=1
+  2               1.177          2.003   times faster than T=1
+  4               1.117          3.191   times faster than T=1
 
 saved results/bench.csv

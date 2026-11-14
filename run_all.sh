@@ -21,7 +21,7 @@ cat results/build.txt
 cat results/machine.txt
 
 failed=0
-for prog in test_basic test_preempt test_edge test_blocking bench; do
+for prog in test_basic test_preempt test_edge test_blocking test_race bench; do
     echo
     echo "===== $prog ====="
     ./$prog > results/$prog.txt 2>&1

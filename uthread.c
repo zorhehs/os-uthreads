@@ -205,3 +205,21 @@ long uthread_switches(void)
 {
     return switches;
 }
+
+void uthread_mutex_lock(int *mutex)
+{
+    lock();
+    while (*mutex) {
+        table[current].state = READY;
+        schedule();
+    }
+    *mutex = 1;
+    unlock();
+}
+
+void uthread_mutex_unlock(int *mutex)
+{
+    lock();
+    *mutex = 0;
+    unlock();
+}

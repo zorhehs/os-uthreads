@@ -108,6 +108,18 @@ Returns `current`, the tid of the caller.
 Returns the context switch counter. It is a small helper for the tests and the
 benchmark and is not part of the required API.
 
+### uthread_mutex_lock (line 209)
+Takes a lock that is just an `int` (0 = free, 1 = held). With the signal
+blocked it looks at the int. While it is held by someone else, the caller
+marks itself READY and calls `schedule` so another thread can run, then looks
+again. When it is free the caller sets it to 1. Checking and setting cannot be
+interrupted because the signal is blocked, so two threads can never both take
+the lock. This is an extension, used by `test_race`.
+
+### uthread_mutex_unlock (line 220)
+Sets the int back to 0 with the signal blocked. A thread waiting in
+`uthread_mutex_lock` will see it free the next time it runs.
+
 ## 4. Helper functions in the tests and the benchmark
 
 | Function | File | What it does |
@@ -118,6 +130,8 @@ benchmark and is not part of the required API.
 | `worker` | test_preempt.c | 8 chunks of busy counting with no yield; at the end it notes how far the other threads were |
 | `run` | test_preempt.c | starts the 3 workers with preemption on or off and returns the switch count |
 | `nothing`, `set_flag`, `summer` | test_edge.c | empty thread, thread that returns without exit, thread that adds 1..60000000 |
+| `adder` | test_race.c | reads the shared counter, wastes a little time, writes back counter + 1, 300,000 times; takes the mutex around that if `use_mutex` is set |
+| `run` | test_race.c | starts 3 adders with a 1 ms quantum, with or without the mutex, and returns the final counter |
 | `sleeper`, `quick` | test_blocking.c | thread that calls `sleep(2)`, thread that does a short busy loop; both note start and end time |
 | `now` | test_blocking.c, bench.c | current time in seconds from `clock_gettime(CLOCK_MONOTONIC)` |
 | `average` | bench.c | runs one measurement 5 times and returns the mean |
@@ -174,21 +188,38 @@ Not in general. The timer can stop thread A in the middle of `malloc` or
 `printf` and thread B can then enter the same function while its internal data
 is half updated. The library protects its own table, but not the C library.
 That is why the busy threads in `test_preempt` print with `write`, which is a
-single system call. A fuller library would give the user a lock for this.
+single system call. The same problem for the user's own shared data is shown
+by `test_race` and solved there with `uthread_mutex_lock`.
 
 **8. What did the benchmark show, and why is uthread_yield not faster than sched_yield?**
-Creating a uthread was about 5 to 12 times cheaper than a pthread, because it
-is only a `malloc` and a `makecontext`, with no kernel thread to build. A
-CPU-bound job got no speedup from more uthreads (one kernel thread means one
-core) while pthreads scaled with the cores. The surprise is the switch cost:
-one `uthread_yield` cost about twice one `sched_yield`. The reason is system
-calls. Each yield makes three: `lock`, the signal mask save and restore
+Creating a uthread was many times cheaper than a pthread (8 to 15 times in
+the saved run), because it is only a `malloc` and a `makecontext`, with no
+kernel thread to build. A CPU-bound job got no real speedup from more
+uthreads (one kernel thread means one core) while pthreads scaled with the
+cores. The surprise is the switch cost: one `uthread_yield` cost more than
+one `sched_yield` (1.6 times in the saved run, and between 1.6 and 2.6 times
+over all the runs made). The reason is system calls. Each yield makes three: `lock`, the signal mask save and restore
 inside glibc's `swapcontext`, and `unlock`. `sched_yield` makes one. With the
 two `sigprocmask` calls in `lock` and `unlock` removed as an experiment, the
 uthread switch dropped to about the same cost as `sched_yield`. So the
 textbook claim "user-level switches are cheap" holds only if the switch
 avoids the kernel, and `ucontext` does not. A hand-written assembly switch
 would avoid it.
+
+Extra, if asked: **Why does test_race lose updates, and how does the mutex
+fix it?** `counter = counter + 1` is three steps: read, add, write. The timer
+can stop thread A after the read. Other threads then add to the counter, but
+when A runs again it writes its old value plus 1 and wipes out their work.
+That is a race condition, and the part between read and write is the critical
+section. The mutex lets only one thread be inside it at a time, so the total
+is exact. The cost is speed: every lock and unlock blocks and unblocks the
+signal.
+
+Extra, if asked: **Why does a thread waiting for the mutex yield in a loop
+and not sleep?** It keeps the library small: no new thread state and no
+waiting queue. The waiting thread gives the CPU away at once, so it does not
+burn its whole quantum. A fuller library would add a BLOCKED state and wake
+one waiter in unlock.
 
 Extra, if asked: **Why the wrapper function?** `makecontext` needs a function
 to start in. If the user's function returned straight into nothing the

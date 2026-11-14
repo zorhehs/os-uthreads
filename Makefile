@@ -1,6 +1,6 @@
 CC = gcc
 CFLAGS = -Wall -Wextra -O2
-PROGS = test_basic test_preempt test_edge test_blocking bench
+PROGS = test_basic test_preempt test_edge test_blocking test_race bench
 
 all: $(PROGS)
 
@@ -15,6 +15,9 @@ test_preempt: test_preempt.c uthread.o uthread.h
 
 test_edge: test_edge.c uthread.o uthread.h
 	$(CC) $(CFLAGS) -o test_edge test_edge.c uthread.o
+
+test_race: test_race.c uthread.o uthread.h
+	$(CC) $(CFLAGS) -o test_race test_race.c uthread.o
 
 test_blocking: test_blocking.c uthread.o uthread.h
 	$(CC) $(CFLAGS) -pthread -o test_blocking test_blocking.c uthread.o

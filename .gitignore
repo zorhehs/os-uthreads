@@ -2,6 +2,7 @@ test_basic
 test_preempt
 test_edge
 test_blocking
+test_race
 bench
 *.o
 *.zip

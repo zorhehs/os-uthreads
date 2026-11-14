@@ -29,7 +29,7 @@ PASS: join on the finished thread returns 0 at once
 PASS: a second join on the same tid returns -1
 
 Case 7: 1 ms quantum, 3 busy threads
-  context switches: 375
+  context switches: 470
 PASS: all three sums are correct after many preemptions
 PASS: more than 100 switches happened
 

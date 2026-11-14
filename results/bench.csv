@@ -1,14 +1,14 @@
 test,param,uthreads,pthreads,unit
-create,10,0.037,0.440,ms total
-create,100,0.474,4.003,ms total
-create,1000,5.232,24.274,ms total
-create_per_thread,10,3.666,44.027,us per thread
-create_per_thread,100,4.743,40.035,us per thread
-create_per_thread,1000,5.232,24.274,us per thread
-switch,2,761.306,384.957,ns per switch
-cpu,1,818.491,836.749,ms wall clock
-cpu,2,783.697,416.658,ms wall clock
-cpu,4,815.585,280.097,ms wall clock
+create,10,0.041,0.309,ms total
+create,100,0.374,5.368,ms total
+create,1000,2.512,36.449,ms total
+create_per_thread,10,4.107,30.925,us per thread
+create_per_thread,100,3.742,53.681,us per thread
+create_per_thread,1000,2.512,36.449,us per thread
+switch,2,785.342,477.385,ns per switch
+cpu,1,958.683,874.554,ms wall clock
+cpu,2,814.426,436.605,ms wall clock
+cpu,4,858.638,274.030,ms wall clock
 cpu_speedup,1,1.000,1.000,times faster than T=1
-cpu_speedup,2,1.044,2.008,times faster than T=1
-cpu_speedup,4,1.004,2.987,times faster than T=1
+cpu_speedup,2,1.177,2.003,times faster than T=1
+cpu_speedup,4,1.117,3.191,times faster than T=1

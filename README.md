@@ -2,7 +2,9 @@
 
 A small many-to-one thread library in C. It has create, yield, exit and join,
 context switching with `ucontext`, and timer-based preemption with
-`setitimer` and `SIGVTALRM`. It is tested and compared with pthreads.
+`setitimer` and `SIGVTALRM`. It is tested and compared with pthreads. As an
+extension it also has a simple mutex, with a test that shows a race condition
+and its fix.
 
 ## Files
 
@@ -13,6 +15,7 @@ context switching with `ucontext`, and timer-based preemption with
 | `test_preempt.c` | preemption with no yield calls, on and off |
 | `test_edge.c` | edge cases |
 | `test_blocking.c` | many-to-one weakness: one blocking call stops every uthread |
+| `test_race.c` | extension: race condition on a shared counter, fixed with the mutex |
 | `bench.c` | uthreads vs pthreads comparison |
 | `Makefile`, `run_all.sh` | build and run everything |
 | `EXPLAIN.md` | every function explained, viva questions, small changes |
@@ -29,6 +32,8 @@ void uthread_exit(void);
 int  uthread_join(int tid);
 int  uthread_self(void);
 long uthread_switches(void);
+void uthread_mutex_lock(int *mutex);
+void uthread_mutex_unlock(int *mutex);
 ```
 
 - `uthread_init` must be called first, from main. `preempt_on = 0` gives
@@ -37,6 +42,9 @@ long uthread_switches(void);
 - `uthread_join` returns 0 when the thread has ended, or -1 for a bad tid.
 - `uthread_switches` is an extra helper that returns the number of context
   switches. The tests and the benchmark use it.
+- `uthread_mutex_lock` and `uthread_mutex_unlock` are an extension. A mutex
+  is an `int` that starts at 0. Only one thread at a time can hold it; a
+  thread that finds it taken yields until it is free.
 
 ## Build
 
@@ -62,7 +70,7 @@ Everything at once, with every output saved in `results/`:
 ```
 
 Or one program at a time: `./test_basic`, `./test_preempt`, `./test_edge`,
-`./test_blocking`, `./bench`. Each test prints `PASS` or `FAIL` for every
+`./test_blocking`, `./test_race`, `./bench`. Each test prints `PASS` or `FAIL` for every
 check and ends with a `RESULT` line. The exit code is 0 only if all checks
 passed. The whole script takes about 40 seconds.
 
@@ -77,6 +85,7 @@ the source so that every run is the same.
 | `test_preempt` | 3 threads, 8 chunks of 100,000,000 loop steps each, no yield; run once with preemption on (10 ms quantum) and once off |
 | `test_edge` | 65 create calls against a 64-slot table; join on -1, 64, 9999, 40 (never created) and on itself; 3 threads each adding 1..400,000,000 with a 1 ms quantum |
 | `test_blocking` | 1 thread calling `sleep(2)` and 2 threads doing 200,000,000 loop steps, first as uthreads (preemption on), then as pthreads |
+| `test_race` | 3 threads each add 1 to a shared counter 300,000 times with a 1 ms quantum, once without and once with the mutex; expected total 900,000 |
 | `bench` | A: N = 10, 100, 1000 empty threads. B: 2 threads, 1,000,000 `uthread_yield` calls each, and 200,000 `sched_yield` calls each for pthreads pinned to one CPU. C: 800,000,000 arithmetic steps split over 1, 2 and 4 threads, uthreads with a 10 ms quantum. Every measurement is repeated 5 times and averaged |
 
 ## Machine used for the results
@@ -90,7 +99,7 @@ PRETTY_NAME="Ubuntu 24.04.5 LTS"
 gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
 cores: 8
 user: student (uid 1001)
-Sat Nov 14 07:18:31 UTC 2026
+Sat Nov 14 18:15:02 UTC 2026
 ```
 
 This is Ubuntu 24.04 running in a Docker container on an 8-core Apple Silicon
@@ -145,14 +154,14 @@ Run 1: preemption ON, quantum 10 ms
   thread 2 finished chunk 2
   thread 3 finished chunk 2
   ...
-  thread 1 finished chunk 7
   thread 2 finished chunk 7
+  thread 1 finished chunk 7
   thread 3 finished chunk 7
+  thread 2 finished chunk 8
   thread 1 finished chunk 8
   thread 3 finished chunk 8
-  thread 2 finished chunk 8
-when thread 1 ended: thread 2 had 7 chunks, thread 3 had 7
-context switches: 78
+when thread 1 ended: thread 2 had 8 chunks, thread 3 had 7
+context switches: 119
 PASS: all threads finished all chunks
 PASS: threads 2 and 3 made progress before thread 1 ended
 PASS: more switches than the 4 a cooperative run needs
@@ -220,7 +229,7 @@ PASS: join on the finished thread returns 0 at once
 PASS: a second join on the same tid returns -1
 
 Case 7: 1 ms quantum, 3 busy threads
-  context switches: 375
+  context switches: 470
 PASS: all three sums are correct after many preemptions
 PASS: more than 100 switches happened
 
@@ -234,18 +243,18 @@ TEST BLOCKING: one thread calls sleep(2)
 
 Part 1: uthreads (many-to-one), preemption ON
   thread        started at   ended at
-  A sleep(2)      0.000 s     2.004 s
-  B quick work    2.004 s     2.170 s
-  C quick work    2.015 s     2.173 s
-  total time      2.173 s
+  A sleep(2)      0.000 s     2.002 s
+  B quick work    2.002 s     2.170 s
+  C quick work    2.013 s     2.174 s
+  total time      2.174 s
 PASS: B and C could not start until the sleep ended
 
 Part 2: pthreads (one-to-one)
   thread        started at   ended at
   A sleep(2)      0.000 s     2.001 s
-  B quick work    0.000 s     0.065 s
-  C quick work    0.000 s     0.065 s
-  total time      2.001 s
+  B quick work    0.000 s     0.072 s
+  C quick work    0.000 s     0.073 s
+  total time      2.002 s
 PASS: B and C started and ended while A was still sleeping
 
 RESULT test_blocking: PASS
@@ -254,6 +263,31 @@ RESULT test_blocking: PASS
 With uthreads the kernel sees one thread, so when A sleeps the whole process
 sleeps and B and C cannot start for 2 seconds, even with preemption on. With
 pthreads B and C finish while A is still asleep.
+
+### test_race (`results/test_race.txt`)
+
+```
+TEST RACE: 3 threads add 1 to a shared counter 300000 times each
+preemption ON, quantum 1 ms, expected total 900000
+
+Run 1: no mutex
+  context switches: 185
+  total: 305654, lost updates: 594346
+PASS: without a mutex some updates are lost (race condition)
+
+Run 2: with uthread_mutex_lock and uthread_mutex_unlock
+  context switches: 884
+  total: 900000, lost updates: 0
+PASS: with the mutex the total is exactly right
+
+RESULT test_race: PASS
+```
+
+Adding 1 to the counter is a read, an add and a write. Without the mutex the
+timer can stop a thread between its read and its write, and when it runs
+again it writes an old value over the other threads' work, so most updates
+are lost. With the mutex only one thread at a time can be between the read
+and the write, and the total is exact.
 
 ### bench (`results/bench.txt`, also `results/bench.csv`)
 
@@ -264,26 +298,26 @@ every number is the average of 5 runs
 
 A. create and finish N threads
   N            uthreads       pthreads
-  10              0.037          0.440   ms total
-  100             0.474          4.003   ms total
-  1000            5.232         24.274   ms total
-  10              3.666         44.027   us per thread
-  100             4.743         40.035   us per thread
-  1000            5.232         24.274   us per thread
+  10              0.041          0.309   ms total
+  100             0.374          5.368   ms total
+  1000            2.512         36.449   ms total
+  10              4.107         30.925   us per thread
+  100             3.742         53.681   us per thread
+  1000            2.512         36.449   us per thread
 
 B. cost of one context switch, 2 threads
           uthread_yield    sched_yield
-  2             761.306        384.957   ns per switch
-  kernel context switches in the last pthread run: 399965 for 400000 sched_yield calls
+  2             785.342        477.385   ns per switch
+  kernel context switches in the last pthread run: 400005 for 400000 sched_yield calls
 
 C. CPU-bound job of 800000000 steps split over T threads
   T            uthreads       pthreads
-  1             818.491        836.749   ms wall clock
-  2             783.697        416.658   ms wall clock
-  4             815.585        280.097   ms wall clock
+  1             958.683        874.554   ms wall clock
+  2             814.426        436.605   ms wall clock
+  4             858.638        274.030   ms wall clock
   1               1.000          1.000   times faster than T=1
-  2               1.044          2.008   times faster than T=1
-  4               1.004          2.987   times faster than T=1
+  2               1.177          2.003   times faster than T=1
+  4               1.117          3.191   times faster than T=1
 
 saved results/bench.csv
 ```
@@ -291,24 +325,26 @@ saved results/bench.csv
 What the numbers show:
 
 - **A. Create.** A uthread is much cheaper to create and finish than a
-  pthread, about 5 to 12 times in this run. A uthread needs a `malloc` and a
+  pthread, 8 to 15 times in this run. A uthread needs a `malloc` and a
   `makecontext`. A pthread needs the kernel to build a new kernel thread.
   Both sides create and join in batches of at most 63 threads, because the
   uthread table has 64 slots and joined slots are reused.
-- **B. Context switch.** In this run one `uthread_yield` cost about twice as
-  much as one `sched_yield`. This is not what the textbook suggests, and the
-  reason is system calls: a yield makes three (`sigprocmask` in `lock`, the
-  signal mask save and restore inside glibc's `swapcontext`, and
-  `sigprocmask` in `unlock`), while `sched_yield` makes one. As a check, the
-  two `sigprocmask` calls in `lock` and `unlock` were removed in a scratch
-  copy and the benchmark was run again: the uthread switch then cost
-  361.679 ns against 364.031 ns for `sched_yield`. That copy is not part of
-  the submission, because preemption needs those calls. The two pthreads are
-  pinned to one CPU so that `sched_yield` really switches threads; the kernel
-  counted 399965 context switches for 400000 calls.
-- **C. CPU-bound job.** Splitting the job over more uthreads gives no
-  speedup, because all uthreads share one kernel thread and so one core.
-  pthreads were 2.0 times faster with 2 threads and 3.0 times faster with 4.
+- **B. Context switch.** In this run one `uthread_yield` cost 1.6 times as
+  much as one `sched_yield` (785 ns against 477 ns). This is not what the
+  textbook suggests, and the reason is system calls: a yield makes three
+  (`sigprocmask` in `lock`, the signal mask save and restore inside glibc's
+  `swapcontext`, and `sigprocmask` in `unlock`), while `sched_yield` makes
+  one. As a check, in an earlier run the two `sigprocmask` calls in `lock`
+  and `unlock` were removed in a scratch copy and the benchmark was run
+  again: the uthread switch then cost 361.679 ns against 364.031 ns for
+  `sched_yield`. That copy is not part of the submission, because preemption
+  needs those calls. The two pthreads are pinned to one CPU so that
+  `sched_yield` really switches threads; the kernel counted 400005 context
+  switches for 400000 calls.
+- **C. CPU-bound job.** Splitting the job over more uthreads gives no real
+  speedup (1.18 and 1.12 times, which is run-to-run noise), because all
+  uthreads share one kernel thread and so one core. pthreads were 2.0 times
+  faster with 2 threads and 3.2 times faster with 4.
 
 ### Charts
 
@@ -322,11 +358,11 @@ The same benchmark numbers as bar charts, for slides:
 
 ## Extra checks
 
-Two more checks were run on copies of the code. Their output is not in
+Two more checks were run on copies of the final code. Their output is not in
 `results/`.
 
-- **Memory check with valgrind 3.22 (memcheck).** All four tests were run
-  under valgrind. Every test freed all of its heap memory, so there are no
+- **Memory check with valgrind 3.22 (memcheck).** `test_basic`, `test_edge`,
+  `test_preempt`, `test_race` and `test_blocking` were run under valgrind. Every test freed all of its heap memory, so there are no
   leaks (for example `test_edge`: 70 allocs, 70 frees). Out of the box
   valgrind prints "client switching stacks?" and reports errors on the thread
   stacks, because it does not know that a `malloc`'d block is being used as a
@@ -338,7 +374,7 @@ Two more checks were run on copies of the code. Their output is not in
   ends; this is a timing effect and not a memory error.
 - **x86-64 check.** The whole of `run_all.sh` was run on x86-64 Ubuntu 24.04
   (gcc 13.3.0) under Docker's CPU emulation on the same Mac. It built with no
-  warnings and all four tests passed. Its benchmark times are not reported
+  warnings and all five tests passed. Its benchmark times are not reported
   because emulated timings are not meaningful, but the pattern was the same.
   It has not been run on real x86-64 hardware.
 
@@ -350,6 +386,10 @@ Two more checks were run on copies of the code. Their output is not in
   reentrant, such as `printf` or `malloc`, because the timer can stop one
   thread inside the function and another thread can enter it. The busy
   threads in `test_preempt` print with `write` for this reason.
+- `errno` is shared by all uthreads, because it belongs to the one kernel
+  thread. A preempted thread can find it changed by another thread.
+- The mutex is a simple one: a waiting thread yields in a loop, there is no
+  waiting queue and no check that the thread that unlocks is the owner.
 - A finished thread keeps its slot and stack until another thread joins it.
 - `uthread_init` may be called again to change mode, but only from main and
   only when no other thread is alive.

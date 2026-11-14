@@ -9,28 +9,28 @@
 <line x1='80' x2='920' y1='460.0' y2='460.0' stroke='#e4e3df' stroke-width='1'/>
 <text x='70' y='465.0' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='13' fill='#52514e' text-anchor='end'>0</text>
 <line x1='80' x2='920' y1='377.5' y2='377.5' stroke='#e4e3df' stroke-width='1'/>
-<text x='70' y='382.5' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='13' fill='#52514e' text-anchor='end'>250</text>
+<text x='70' y='382.5' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='13' fill='#52514e' text-anchor='end'>300</text>
 <line x1='80' x2='920' y1='295.0' y2='295.0' stroke='#e4e3df' stroke-width='1'/>
-<text x='70' y='300.0' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='13' fill='#52514e' text-anchor='end'>500</text>
+<text x='70' y='300.0' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='13' fill='#52514e' text-anchor='end'>600</text>
 <line x1='80' x2='920' y1='212.5' y2='212.5' stroke='#e4e3df' stroke-width='1'/>
-<text x='70' y='217.5' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='13' fill='#52514e' text-anchor='end'>750</text>
+<text x='70' y='217.5' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='13' fill='#52514e' text-anchor='end'>900</text>
 <line x1='80' x2='920' y1='130.0' y2='130.0' stroke='#e4e3df' stroke-width='1'/>
-<text x='70' y='135.0' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='13' fill='#52514e' text-anchor='end'>1000</text>
+<text x='70' y='135.0' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='13' fill='#52514e' text-anchor='end'>1200</text>
 <text x='20' y='295.0' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='13' fill='#52514e' text-anchor='middle' transform='rotate(-90 20 295.0)'>milliseconds</text>
-<path d='M149.0,460 V193.89797000000004 Q149.0,189.89797000000004 153.0,189.89797000000004 H215.0 Q219.0,189.89797000000004 219.0,193.89797000000004 V460 Z' fill='#2a78d6'/>
-<text x='184.0' y='181.89797000000004' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='14' font-weight='600' fill='#0b0b0b' text-anchor='middle'>818</text>
-<path d='M221.0,460 V187.87283000000002 Q221.0,183.87283000000002 225.0,183.87283000000002 H287.0 Q291.0,183.87283000000002 291.0,187.87283000000002 V460 Z' fill='#eb6834'/>
-<text x='256.0' y='175.87283000000002' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='14' font-weight='600' fill='#0b0b0b' text-anchor='middle'>837</text>
+<path d='M149.0,460 V200.36217499999998 Q149.0,196.36217499999998 153.0,196.36217499999998 H215.0 Q219.0,196.36217499999998 219.0,200.36217499999998 V460 Z' fill='#2a78d6'/>
+<text x='184.0' y='188.36217499999998' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='14' font-weight='600' fill='#0b0b0b' text-anchor='middle'>959</text>
+<path d='M221.0,460 V223.49765 Q221.0,219.49765 225.0,219.49765 H287.0 Q291.0,219.49765 291.0,223.49765 V460 Z' fill='#eb6834'/>
+<text x='256.0' y='211.49765' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='14' font-weight='600' fill='#0b0b0b' text-anchor='middle'>875</text>
 <text x='220.0' y='484' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='14' fill='#0b0b0b' text-anchor='middle'>1 thread</text>
-<path d='M429.0,460 V205.37998999999996 Q429.0,201.37998999999996 433.0,201.37998999999996 H495.0 Q499.0,201.37998999999996 499.0,205.37998999999996 V460 Z' fill='#2a78d6'/>
-<text x='464.0' y='193.37998999999996' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='14' font-weight='600' fill='#0b0b0b' text-anchor='middle'>784</text>
-<path d='M501.0,460 V326.50286 Q501.0,322.50286 505.0,322.50286 H567.0 Q571.0,322.50286 571.0,326.50286 V460 Z' fill='#eb6834'/>
-<text x='536.0' y='314.50286' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='14' font-weight='600' fill='#0b0b0b' text-anchor='middle'>417</text>
+<path d='M429.0,460 V240.03285 Q429.0,236.03285 433.0,236.03285 H495.0 Q499.0,236.03285 499.0,240.03285 V460 Z' fill='#2a78d6'/>
+<text x='464.0' y='228.03285' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='14' font-weight='600' fill='#0b0b0b' text-anchor='middle'>814</text>
+<path d='M501.0,460 V343.933625 Q501.0,339.933625 505.0,339.933625 H567.0 Q571.0,339.933625 571.0,343.933625 V460 Z' fill='#eb6834'/>
+<text x='536.0' y='331.933625' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='14' font-weight='600' fill='#0b0b0b' text-anchor='middle'>437</text>
 <text x='500.0' y='484' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='14' fill='#0b0b0b' text-anchor='middle'>2 threads</text>
-<path d='M709.0,460 V194.85694999999998 Q709.0,190.85694999999998 713.0,190.85694999999998 H775.0 Q779.0,190.85694999999998 779.0,194.85694999999998 V460 Z' fill='#2a78d6'/>
-<text x='744.0' y='182.85694999999998' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='14' font-weight='600' fill='#0b0b0b' text-anchor='middle'>816</text>
-<path d='M781.0,460 V371.56799 Q781.0,367.56799 785.0,367.56799 H847.0 Q851.0,367.56799 851.0,371.56799 V460 Z' fill='#eb6834'/>
-<text x='816.0' y='359.56799' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='14' font-weight='600' fill='#0b0b0b' text-anchor='middle'>280</text>
+<path d='M709.0,460 V227.87454999999997 Q709.0,223.87454999999997 713.0,223.87454999999997 H775.0 Q779.0,223.87454999999997 779.0,227.87454999999997 V460 Z' fill='#2a78d6'/>
+<text x='744.0' y='215.87454999999997' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='14' font-weight='600' fill='#0b0b0b' text-anchor='middle'>859</text>
+<path d='M781.0,460 V388.64175 Q781.0,384.64175 785.0,384.64175 H847.0 Q851.0,384.64175 851.0,388.64175 V460 Z' fill='#eb6834'/>
+<text x='816.0' y='376.64175' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='14' font-weight='600' fill='#0b0b0b' text-anchor='middle'>274</text>
 <text x='780.0' y='484' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='14' fill='#0b0b0b' text-anchor='middle'>4 threads</text>
 <line x1='80' x2='920' y1='460' y2='460' stroke='#52514e' stroke-width='1'/>
 <text x='500.0' y='518' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='13' fill='#52514e' text-anchor='middle'>threads the job is split over</text>

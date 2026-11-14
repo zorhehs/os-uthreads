@@ -2,18 +2,18 @@ TEST BLOCKING: one thread calls sleep(2)
 
 Part 1: uthreads (many-to-one), preemption ON
   thread        started at   ended at
-  A sleep(2)      0.000 s     2.004 s
-  B quick work    2.004 s     2.170 s
-  C quick work    2.015 s     2.173 s
-  total time      2.173 s
+  A sleep(2)      0.000 s     2.002 s
+  B quick work    2.002 s     2.170 s
+  C quick work    2.013 s     2.174 s
+  total time      2.174 s
 PASS: B and C could not start until the sleep ended
 
 Part 2: pthreads (one-to-one)
   thread        started at   ended at
   A sleep(2)      0.000 s     2.001 s
-  B quick work    0.000 s     0.065 s
-  C quick work    0.000 s     0.065 s
-  total time      2.001 s
+  B quick work    0.000 s     0.072 s
+  C quick work    0.000 s     0.073 s
+  total time      2.002 s
 PASS: B and C started and ended while A was still sleeping
 
 RESULT test_blocking: PASS

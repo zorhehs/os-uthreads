@@ -1,6 +1,6 @@
 <svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 960 540' width='960' height='540'>
 <rect width='960' height='540' fill='#fcfcfb'/>
-<text x='80' y='44' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='24' font-weight='600' fill='#0b0b0b'>uthread_yield costs about twice sched_yield</text>
+<text x='80' y='44' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='24' font-weight='600' fill='#0b0b0b'>uthread_yield costs more than sched_yield</text>
 <text x='80' y='70' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='15' fill='#52514e'>Cost of one context switch between 2 threads, lower is better. Ubuntu 24.04, 8 cores, average of 5 runs</text>
 <rect x='80' y='90' width='14' height='14' rx='3' fill='#2a78d6'/>
 <text x='100' y='102' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='15' fill='#0b0b0b'>uthreads</text>
@@ -17,10 +17,10 @@
 <line x1='80' x2='920' y1='130.0' y2='130.0' stroke='#e4e3df' stroke-width='1'/>
 <text x='70' y='135.0' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='13' fill='#52514e' text-anchor='end'>1000</text>
 <text x='20' y='295.0' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='13' fill='#52514e' text-anchor='middle' transform='rotate(-90 20 295.0)'>nanoseconds per switch</text>
-<path d='M429.0,460 V212.76901999999998 Q429.0,208.76901999999998 433.0,208.76901999999998 H495.0 Q499.0,208.76901999999998 499.0,212.76901999999998 V460 Z' fill='#2a78d6'/>
-<text x='464.0' y='200.76901999999998' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='14' font-weight='600' fill='#0b0b0b' text-anchor='middle'>761</text>
-<path d='M501.0,460 V336.96419000000003 Q501.0,332.96419000000003 505.0,332.96419000000003 H567.0 Q571.0,332.96419000000003 571.0,336.96419000000003 V460 Z' fill='#eb6834'/>
-<text x='536.0' y='324.96419000000003' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='14' font-weight='600' fill='#0b0b0b' text-anchor='middle'>385</text>
+<path d='M429.0,460 V204.83714000000003 Q429.0,200.83714000000003 433.0,200.83714000000003 H495.0 Q499.0,200.83714000000003 499.0,204.83714000000003 V460 Z' fill='#2a78d6'/>
+<text x='464.0' y='192.83714000000003' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='14' font-weight='600' fill='#0b0b0b' text-anchor='middle'>785</text>
+<path d='M501.0,460 V306.46295 Q501.0,302.46295 505.0,302.46295 H567.0 Q571.0,302.46295 571.0,306.46295 V460 Z' fill='#eb6834'/>
+<text x='536.0' y='294.46295' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='14' font-weight='600' fill='#0b0b0b' text-anchor='middle'>477</text>
 <text x='500.0' y='484' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='14' fill='#0b0b0b' text-anchor='middle'>one context switch</text>
 <line x1='80' x2='920' y1='460' y2='460' stroke='#52514e' stroke-width='1'/>
 <text x='500.0' y='518' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='13' fill='#52514e' text-anchor='middle'>uthread_yield makes 3 system calls, sched_yield makes 1</text>

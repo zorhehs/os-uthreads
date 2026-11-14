@@ -12,5 +12,7 @@ void uthread_exit(void);
 int uthread_join(int tid);
 int uthread_self(void);
 long uthread_switches(void);
+void uthread_mutex_lock(int *mutex);
+void uthread_mutex_unlock(int *mutex);
 
 #endif

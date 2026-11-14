@@ -1,0 +1,14 @@
+TEST RACE: 3 threads add 1 to a shared counter 300000 times each
+preemption ON, quantum 1 ms, expected total 900000
+
+Run 1: no mutex
+  context switches: 185
+  total: 305654, lost updates: 594346
+PASS: without a mutex some updates are lost (race condition)
+
+Run 2: with uthread_mutex_lock and uthread_mutex_unlock
+  context switches: 884
+  total: 900000, lost updates: 0
+PASS: with the mutex the total is exactly right
+
+RESULT test_race: PASS

@@ -3,4 +3,5 @@ gcc -Wall -Wextra -O2 -o test_basic test_basic.c uthread.o
 gcc -Wall -Wextra -O2 -o test_preempt test_preempt.c uthread.o
 gcc -Wall -Wextra -O2 -o test_edge test_edge.c uthread.o
 gcc -Wall -Wextra -O2 -pthread -o test_blocking test_blocking.c uthread.o
+gcc -Wall -Wextra -O2 -o test_race test_race.c uthread.o
 gcc -Wall -Wextra -O2 -pthread -o bench bench.c uthread.o
