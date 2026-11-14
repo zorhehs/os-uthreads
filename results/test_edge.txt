@@ -1,0 +1,36 @@
+TEST EDGE: edge cases
+
+Case 1: no threads created
+PASS: self is 0 and no switch happened
+
+Case 2: yield with only main
+PASS: yield returns to main and no switch happened
+
+Case 3: more than MAX_THREADS (64)
+  asked for 65 threads, got 63
+PASS: exactly MAX_THREADS - 1 creates succeed (main uses one slot)
+PASS: the extra creates return -1
+PASS: all of them can be joined
+PASS: a freed slot is reused by the next create
+
+Case 4: function returns without calling uthread_exit
+PASS: thread ran, ended cleanly and join returned 0
+
+Case 5: join on an invalid tid
+PASS: join(-1) returns -1
+PASS: join(MAX_THREADS) returns -1
+PASS: join(9999) returns -1
+PASS: join on a tid that was never created returns -1
+PASS: join on itself returns -1
+
+Case 6: join on an already finished thread
+PASS: thread already finished before join
+PASS: join on the finished thread returns 0 at once
+PASS: a second join on the same tid returns -1
+
+Case 7: 1 ms quantum, 3 busy threads
+  context switches: 375
+PASS: all three sums are correct after many preemptions
+PASS: more than 100 switches happened
+
+RESULT test_edge: PASS

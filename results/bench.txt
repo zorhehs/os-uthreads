@@ -1,0 +1,28 @@
+BENCHMARK: uthreads vs pthreads
+CPU cores on this machine: 8
+every number is the average of 5 runs
+
+A. create and finish N threads
+  N            uthreads       pthreads
+  10              0.037          0.440   ms total
+  100             0.474          4.003   ms total
+  1000            5.232         24.274   ms total
+  10              3.666         44.027   us per thread
+  100             4.743         40.035   us per thread
+  1000            5.232         24.274   us per thread
+
+B. cost of one context switch, 2 threads
+          uthread_yield    sched_yield
+  2             761.306        384.957   ns per switch
+  kernel context switches in the last pthread run: 399965 for 400000 sched_yield calls
+
+C. CPU-bound job of 800000000 steps split over T threads
+  T            uthreads       pthreads
+  1             818.491        836.749   ms wall clock
+  2             783.697        416.658   ms wall clock
+  4             815.585        280.097   ms wall clock
+  1               1.000          1.000   times faster than T=1
+  2               1.044          2.008   times faster than T=1
+  4               1.004          2.987   times faster than T=1
+
+saved results/bench.csv

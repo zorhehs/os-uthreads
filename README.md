@@ -1,0 +1,344 @@
+# Topic 2: User-Level Threads (uthread)
+
+A small many-to-one thread library in C. It has create, yield, exit and join,
+context switching with `ucontext`, and timer-based preemption with
+`setitimer` and `SIGVTALRM`. It is tested and compared with pthreads.
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `uthread.h`, `uthread.c` | the library |
+| `test_basic.c` | create, yield, exit, join and round-robin order |
+| `test_preempt.c` | preemption with no yield calls, on and off |
+| `test_edge.c` | edge cases |
+| `test_blocking.c` | many-to-one weakness: one blocking call stops every uthread |
+| `bench.c` | uthreads vs pthreads comparison |
+| `Makefile`, `run_all.sh` | build and run everything |
+| `EXPLAIN.md` | every function explained, viva questions, small changes |
+| `results/` | saved output of every program from a real run |
+
+## Library API
+
+```c
+void uthread_init(int preempt_on, int quantum_ms);
+int  uthread_create(void (*fn)(void *), void *arg);
+void uthread_yield(void);
+void uthread_exit(void);
+int  uthread_join(int tid);
+int  uthread_self(void);
+long uthread_switches(void);
+```
+
+- `uthread_init` must be called first, from main. `preempt_on = 0` gives
+  cooperative mode. `quantum_ms <= 0` means the default of 10 ms.
+- `uthread_create` returns the new tid, or -1 if all 64 slots are used.
+- `uthread_join` returns 0 when the thread has ended, or -1 for a bad tid.
+- `uthread_switches` is an extra helper that returns the number of context
+  switches. The tests and the benchmark use it.
+
+## Build
+
+Needs Linux with `gcc` and `make`. No root is needed.
+
+```bash
+make
+```
+
+```bash
+make clean
+```
+
+The build uses `gcc -Wall -Wextra -O2` and gives no warnings
+(`results/build.txt`).
+
+## Run
+
+Everything at once, with every output saved in `results/`:
+
+```bash
+./run_all.sh
+```
+
+Or one program at a time: `./test_basic`, `./test_preempt`, `./test_edge`,
+`./test_blocking`, `./bench`. Each test prints `PASS` or `FAIL` for every
+check and ends with a `RESULT` line. The exit code is 0 only if all checks
+passed. The whole script takes about 40 seconds.
+
+## Test inputs used
+
+The programs take no command-line input. The inputs are fixed constants in
+the source so that every run is the same.
+
+| Program | Inputs |
+|---|---|
+| `test_basic` | 3 threads, 3 steps each, cooperative mode |
+| `test_preempt` | 3 threads, 8 chunks of 100,000,000 loop steps each, no yield; run once with preemption on (10 ms quantum) and once off |
+| `test_edge` | 65 create calls against a 64-slot table; join on -1, 64, 9999, 40 (never created) and on itself; 3 threads each adding 1..400,000,000 with a 1 ms quantum |
+| `test_blocking` | 1 thread calling `sleep(2)` and 2 threads doing 200,000,000 loop steps, first as uthreads (preemption on), then as pthreads |
+| `bench` | A: N = 10, 100, 1000 empty threads. B: 2 threads, 1,000,000 `uthread_yield` calls each, and 200,000 `sched_yield` calls each for pthreads pinned to one CPU. C: 800,000,000 arithmetic steps split over 1, 2 and 4 threads, uthreads with a 10 ms quantum. Every measurement is repeated 5 times and averaged |
+
+## Machine used for the results
+
+All output below is copied from `results/`, produced by one run of
+`./run_all.sh` as a non-root user. From `results/machine.txt`:
+
+```
+Linux 6.12.76-linuxkit aarch64
+PRETTY_NAME="Ubuntu 24.04.5 LTS"
+gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+cores: 8
+user: student (uid 1001)
+Sat Nov 14 07:18:31 UTC 2026
+```
+
+This is Ubuntu 24.04 running in a Docker container on an 8-core Apple Silicon
+Mac, so the CPU is 64-bit ARM and not x86-64. Timings on another machine will
+be different, and they also change a little from run to run.
+
+## Sample output
+
+### test_basic (`results/test_basic.txt`)
+
+```
+TEST BASIC: create, yield, exit, join (cooperative mode)
+created thread 1 with tid 1
+created thread 2 with tid 2
+created thread 3 with tid 3
+PASS: create returns tids 1, 2, 3
+PASS: main is thread 0
+PASS: no thread runs before main gives up the CPU
+  thread 1 (tid 1) step 1
+  thread 2 (tid 2) step 1
+  thread 3 (tid 3) step 1
+  thread 1 (tid 1) step 2
+  thread 2 (tid 2) step 2
+  thread 3 (tid 3) step 2
+  thread 1 (tid 1) step 3
+  thread 2 (tid 2) step 3
+  thread 3 (tid 3) step 3
+PASS: join on thread 1 returns 0
+PASS: join returned only after thread 1 ended
+PASS: join on threads 2 and 3 returns after they ended
+run order: 1 2 3 1 2 3 1 2 3
+PASS: round-robin order is 1 2 3 1 2 3 1 2 3
+PASS: uthread_self is correct inside every thread
+PASS: code after uthread_exit never runs
+context switches: 13
+RESULT test_basic: PASS
+```
+
+### test_preempt (`results/test_preempt.txt`)
+
+Lines for chunks 3 to 6 are cut here and shown as `...`. The full output is
+in the file.
+
+```
+TEST PREEMPT: 3 busy threads, 8 chunks each, no yield calls
+
+Run 1: preemption ON, quantum 10 ms
+  thread 1 finished chunk 1
+  thread 2 finished chunk 1
+  thread 3 finished chunk 1
+  thread 1 finished chunk 2
+  thread 2 finished chunk 2
+  thread 3 finished chunk 2
+  ...
+  thread 1 finished chunk 7
+  thread 2 finished chunk 7
+  thread 3 finished chunk 7
+  thread 1 finished chunk 8
+  thread 3 finished chunk 8
+  thread 2 finished chunk 8
+when thread 1 ended: thread 2 had 7 chunks, thread 3 had 7
+context switches: 78
+PASS: all threads finished all chunks
+PASS: threads 2 and 3 made progress before thread 1 ended
+PASS: more switches than the 4 a cooperative run needs
+
+Run 2: preemption OFF (cooperative), same threads
+  thread 1 finished chunk 1
+  thread 1 finished chunk 2
+  ...
+  thread 1 finished chunk 7
+  thread 1 finished chunk 8
+  thread 2 finished chunk 1
+  thread 2 finished chunk 2
+  ...
+  thread 2 finished chunk 7
+  thread 2 finished chunk 8
+  thread 3 finished chunk 1
+  thread 3 finished chunk 2
+  ...
+  thread 3 finished chunk 7
+  thread 3 finished chunk 8
+when thread 1 ended: thread 2 had 0 chunks, thread 3 had 0
+context switches: 4
+PASS: all threads finished all chunks
+PASS: thread 1 ran to the end before 2 and 3 started
+PASS: only 4 switches: main to 1, 1 to 2, 2 to 3, 3 to main
+
+RESULT test_preempt: PASS
+```
+
+With preemption on, the three threads move forward together although none of
+them calls yield. With it off, thread 1 runs to the end before thread 2
+starts.
+
+### test_edge (`results/test_edge.txt`)
+
+```
+TEST EDGE: edge cases
+
+Case 1: no threads created
+PASS: self is 0 and no switch happened
+
+Case 2: yield with only main
+PASS: yield returns to main and no switch happened
+
+Case 3: more than MAX_THREADS (64)
+  asked for 65 threads, got 63
+PASS: exactly MAX_THREADS - 1 creates succeed (main uses one slot)
+PASS: the extra creates return -1
+PASS: all of them can be joined
+PASS: a freed slot is reused by the next create
+
+Case 4: function returns without calling uthread_exit
+PASS: thread ran, ended cleanly and join returned 0
+
+Case 5: join on an invalid tid
+PASS: join(-1) returns -1
+PASS: join(MAX_THREADS) returns -1
+PASS: join(9999) returns -1
+PASS: join on a tid that was never created returns -1
+PASS: join on itself returns -1
+
+Case 6: join on an already finished thread
+PASS: thread already finished before join
+PASS: join on the finished thread returns 0 at once
+PASS: a second join on the same tid returns -1
+
+Case 7: 1 ms quantum, 3 busy threads
+  context switches: 375
+PASS: all three sums are correct after many preemptions
+PASS: more than 100 switches happened
+
+RESULT test_edge: PASS
+```
+
+### test_blocking (`results/test_blocking.txt`)
+
+```
+TEST BLOCKING: one thread calls sleep(2)
+
+Part 1: uthreads (many-to-one), preemption ON
+  thread        started at   ended at
+  A sleep(2)      0.000 s     2.004 s
+  B quick work    2.004 s     2.170 s
+  C quick work    2.015 s     2.173 s
+  total time      2.173 s
+PASS: B and C could not start until the sleep ended
+
+Part 2: pthreads (one-to-one)
+  thread        started at   ended at
+  A sleep(2)      0.000 s     2.001 s
+  B quick work    0.000 s     0.065 s
+  C quick work    0.000 s     0.065 s
+  total time      2.001 s
+PASS: B and C started and ended while A was still sleeping
+
+RESULT test_blocking: PASS
+```
+
+With uthreads the kernel sees one thread, so when A sleeps the whole process
+sleeps and B and C cannot start for 2 seconds, even with preemption on. With
+pthreads B and C finish while A is still asleep.
+
+### bench (`results/bench.txt`, also `results/bench.csv`)
+
+```
+BENCHMARK: uthreads vs pthreads
+CPU cores on this machine: 8
+every number is the average of 5 runs
+
+A. create and finish N threads
+  N            uthreads       pthreads
+  10              0.037          0.440   ms total
+  100             0.474          4.003   ms total
+  1000            5.232         24.274   ms total
+  10              3.666         44.027   us per thread
+  100             4.743         40.035   us per thread
+  1000            5.232         24.274   us per thread
+
+B. cost of one context switch, 2 threads
+          uthread_yield    sched_yield
+  2             761.306        384.957   ns per switch
+  kernel context switches in the last pthread run: 399965 for 400000 sched_yield calls
+
+C. CPU-bound job of 800000000 steps split over T threads
+  T            uthreads       pthreads
+  1             818.491        836.749   ms wall clock
+  2             783.697        416.658   ms wall clock
+  4             815.585        280.097   ms wall clock
+  1               1.000          1.000   times faster than T=1
+  2               1.044          2.008   times faster than T=1
+  4               1.004          2.987   times faster than T=1
+
+saved results/bench.csv
+```
+
+What the numbers show:
+
+- **A. Create.** A uthread is much cheaper to create and finish than a
+  pthread, about 5 to 12 times in this run. A uthread needs a `malloc` and a
+  `makecontext`. A pthread needs the kernel to build a new kernel thread.
+  Both sides create and join in batches of at most 63 threads, because the
+  uthread table has 64 slots and joined slots are reused.
+- **B. Context switch.** In this run one `uthread_yield` cost about twice as
+  much as one `sched_yield`. This is not what the textbook suggests, and the
+  reason is system calls: a yield makes three (`sigprocmask` in `lock`, the
+  signal mask save and restore inside glibc's `swapcontext`, and
+  `sigprocmask` in `unlock`), while `sched_yield` makes one. As a check, the
+  two `sigprocmask` calls in `lock` and `unlock` were removed in a scratch
+  copy and the benchmark was run again: the uthread switch then cost
+  361.679 ns against 364.031 ns for `sched_yield`. That copy is not part of
+  the submission, because preemption needs those calls. The two pthreads are
+  pinned to one CPU so that `sched_yield` really switches threads; the kernel
+  counted 399965 context switches for 400000 calls.
+- **C. CPU-bound job.** Splitting the job over more uthreads gives no
+  speedup, because all uthreads share one kernel thread and so one core.
+  pthreads were 2.0 times faster with 2 threads and 3.0 times faster with 4.
+
+## Known limits
+
+- One blocking system call blocks every uthread (shown by `test_blocking`).
+- uthreads never use more than one core (shown by benchmark C).
+- Under preemption, threads must not call C library functions that are not
+  reentrant, such as `printf` or `malloc`, because the timer can stop one
+  thread inside the function and another thread can enter it. The busy
+  threads in `test_preempt` print with `write` for this reason.
+- A finished thread keeps its slot and stack until another thread joins it.
+- `uthread_init` may be called again to change mode, but only from main and
+  only when no other thread is alive.
+- The stack is a fixed 64 KB with no guard page, so very deep recursion in a
+  thread would overflow it without a clear error.
+
+## Sources
+
+The code was written from scratch. Only these were used:
+
+- The course textbook, chapter on threads: the idea of user-level threads
+  and the many-to-one model.
+- Linux man pages: `getcontext(3)`, `makecontext(3)`, `swapcontext(3)`,
+  `setitimer(2)`, `sigaction(2)`, `sigprocmask(2)`.
+- Linux man pages for the tests and the benchmark only: `pthread_create(3)`,
+  `pthread_join(3)`, `pthread_setaffinity_np(3)`, `pthread_barrier_wait(3)`,
+  `sched_yield(2)`, `clock_gettime(2)`, `getrusage(2)`, `sleep(3)`.
+
+## Which member wrote which part
+
+| Member | Part |
+|---|---|
+|  |  |
+|  |  |
+|  |  |

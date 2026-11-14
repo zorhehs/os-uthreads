@@ -1,0 +1,65 @@
+TEST PREEMPT: 3 busy threads, 8 chunks each, no yield calls
+
+Run 1: preemption ON, quantum 10 ms
+  thread 1 finished chunk 1
+  thread 2 finished chunk 1
+  thread 3 finished chunk 1
+  thread 1 finished chunk 2
+  thread 2 finished chunk 2
+  thread 3 finished chunk 2
+  thread 1 finished chunk 3
+  thread 2 finished chunk 3
+  thread 3 finished chunk 3
+  thread 1 finished chunk 4
+  thread 2 finished chunk 4
+  thread 3 finished chunk 4
+  thread 1 finished chunk 5
+  thread 2 finished chunk 5
+  thread 3 finished chunk 5
+  thread 1 finished chunk 6
+  thread 2 finished chunk 6
+  thread 3 finished chunk 6
+  thread 1 finished chunk 7
+  thread 2 finished chunk 7
+  thread 3 finished chunk 7
+  thread 1 finished chunk 8
+  thread 3 finished chunk 8
+  thread 2 finished chunk 8
+when thread 1 ended: thread 2 had 7 chunks, thread 3 had 7
+context switches: 78
+PASS: all threads finished all chunks
+PASS: threads 2 and 3 made progress before thread 1 ended
+PASS: more switches than the 4 a cooperative run needs
+
+Run 2: preemption OFF (cooperative), same threads
+  thread 1 finished chunk 1
+  thread 1 finished chunk 2
+  thread 1 finished chunk 3
+  thread 1 finished chunk 4
+  thread 1 finished chunk 5
+  thread 1 finished chunk 6
+  thread 1 finished chunk 7
+  thread 1 finished chunk 8
+  thread 2 finished chunk 1
+  thread 2 finished chunk 2
+  thread 2 finished chunk 3
+  thread 2 finished chunk 4
+  thread 2 finished chunk 5
+  thread 2 finished chunk 6
+  thread 2 finished chunk 7
+  thread 2 finished chunk 8
+  thread 3 finished chunk 1
+  thread 3 finished chunk 2
+  thread 3 finished chunk 3
+  thread 3 finished chunk 4
+  thread 3 finished chunk 5
+  thread 3 finished chunk 6
+  thread 3 finished chunk 7
+  thread 3 finished chunk 8
+when thread 1 ended: thread 2 had 0 chunks, thread 3 had 0
+context switches: 4
+PASS: all threads finished all chunks
+PASS: thread 1 ran to the end before 2 and 3 started
+PASS: only 4 switches: main to 1, 1 to 2, 2 to 3, 3 to main
+
+RESULT test_preempt: PASS

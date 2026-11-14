@@ -1,0 +1,25 @@
+TEST BASIC: create, yield, exit, join (cooperative mode)
+created thread 1 with tid 1
+created thread 2 with tid 2
+created thread 3 with tid 3
+PASS: create returns tids 1, 2, 3
+PASS: main is thread 0
+PASS: no thread runs before main gives up the CPU
+  thread 1 (tid 1) step 1
+  thread 2 (tid 2) step 1
+  thread 3 (tid 3) step 1
+  thread 1 (tid 1) step 2
+  thread 2 (tid 2) step 2
+  thread 3 (tid 3) step 2
+  thread 1 (tid 1) step 3
+  thread 2 (tid 2) step 3
+  thread 3 (tid 3) step 3
+PASS: join on thread 1 returns 0
+PASS: join returned only after thread 1 ended
+PASS: join on threads 2 and 3 returns after they ended
+run order: 1 2 3 1 2 3 1 2 3
+PASS: round-robin order is 1 2 3 1 2 3 1 2 3
+PASS: uthread_self is correct inside every thread
+PASS: code after uthread_exit never runs
+context switches: 13
+RESULT test_basic: PASS
