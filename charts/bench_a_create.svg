@@ -1,0 +1,37 @@
+<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 960 540' width='960' height='540'>
+<rect width='960' height='540' fill='#fcfcfb'/>
+<text x='80' y='44' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='24' font-weight='600' fill='#0b0b0b'>Creating a uthread costs far less than a pthread</text>
+<text x='80' y='70' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='15' fill='#52514e'>Time to create and finish one thread, lower is better. Ubuntu 24.04, 8 cores, average of 5 runs</text>
+<rect x='80' y='90' width='14' height='14' rx='3' fill='#2a78d6'/>
+<text x='100' y='102' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='15' fill='#0b0b0b'>uthreads</text>
+<rect x='190' y='90' width='14' height='14' rx='3' fill='#eb6834'/>
+<text x='210' y='102' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='15' fill='#0b0b0b'>pthreads</text>
+<line x1='80' x2='920' y1='460.0' y2='460.0' stroke='#e4e3df' stroke-width='1'/>
+<text x='70' y='465.0' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='13' fill='#52514e' text-anchor='end'>0</text>
+<line x1='80' x2='920' y1='377.5' y2='377.5' stroke='#e4e3df' stroke-width='1'/>
+<text x='70' y='382.5' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='13' fill='#52514e' text-anchor='end'>12.5</text>
+<line x1='80' x2='920' y1='295.0' y2='295.0' stroke='#e4e3df' stroke-width='1'/>
+<text x='70' y='300.0' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='13' fill='#52514e' text-anchor='end'>25</text>
+<line x1='80' x2='920' y1='212.5' y2='212.5' stroke='#e4e3df' stroke-width='1'/>
+<text x='70' y='217.5' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='13' fill='#52514e' text-anchor='end'>37.5</text>
+<line x1='80' x2='920' y1='130.0' y2='130.0' stroke='#e4e3df' stroke-width='1'/>
+<text x='70' y='135.0' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='13' fill='#52514e' text-anchor='end'>50</text>
+<text x='20' y='295.0' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='13' fill='#52514e' text-anchor='middle' transform='rotate(-90 20 295.0)'>microseconds per thread</text>
+<path d='M149.0,460 V439.8044 Q149.0,435.8044 153.0,435.8044 H215.0 Q219.0,435.8044 219.0,439.8044 V460 Z' fill='#2a78d6'/>
+<text x='184.0' y='427.8044' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='14' font-weight='600' fill='#0b0b0b' text-anchor='middle'>3.7</text>
+<path d='M221.0,460 V173.42180000000002 Q221.0,169.42180000000002 225.0,169.42180000000002 H287.0 Q291.0,169.42180000000002 291.0,173.42180000000002 V460 Z' fill='#eb6834'/>
+<text x='256.0' y='161.42180000000002' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='14' font-weight='600' fill='#0b0b0b' text-anchor='middle'>44.0</text>
+<text x='220.0' y='484' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='14' fill='#0b0b0b' text-anchor='middle'>N = 10</text>
+<path d='M429.0,460 V432.6962 Q429.0,428.6962 433.0,428.6962 H495.0 Q499.0,428.6962 499.0,432.6962 V460 Z' fill='#2a78d6'/>
+<text x='464.0' y='420.6962' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='14' font-weight='600' fill='#0b0b0b' text-anchor='middle'>4.7</text>
+<path d='M501.0,460 V199.769 Q501.0,195.769 505.0,195.769 H567.0 Q571.0,195.769 571.0,199.769 V460 Z' fill='#eb6834'/>
+<text x='536.0' y='187.769' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='14' font-weight='600' fill='#0b0b0b' text-anchor='middle'>40.0</text>
+<text x='500.0' y='484' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='14' fill='#0b0b0b' text-anchor='middle'>N = 100</text>
+<path d='M709.0,460 V429.4688 Q709.0,425.4688 713.0,425.4688 H775.0 Q779.0,425.4688 779.0,429.4688 V460 Z' fill='#2a78d6'/>
+<text x='744.0' y='417.4688' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='14' font-weight='600' fill='#0b0b0b' text-anchor='middle'>5.2</text>
+<path d='M781.0,460 V303.7916 Q781.0,299.7916 785.0,299.7916 H847.0 Q851.0,299.7916 851.0,303.7916 V460 Z' fill='#eb6834'/>
+<text x='816.0' y='291.7916' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='14' font-weight='600' fill='#0b0b0b' text-anchor='middle'>24.3</text>
+<text x='780.0' y='484' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='14' fill='#0b0b0b' text-anchor='middle'>N = 1000</text>
+<line x1='80' x2='920' y1='460' y2='460' stroke='#52514e' stroke-width='1'/>
+<text x='500.0' y='518' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='13' fill='#52514e' text-anchor='middle'>number of threads created</text>
+</svg>

@@ -17,6 +17,7 @@ context switching with `ucontext`, and timer-based preemption with
 | `Makefile`, `run_all.sh` | build and run everything |
 | `EXPLAIN.md` | every function explained, viva questions, small changes |
 | `results/` | saved output of every program from a real run |
+| `charts/` | bar charts of the benchmark numbers in `results/bench.csv`, as SVG and PNG |
 
 ## Library API
 
@@ -308,6 +309,38 @@ What the numbers show:
 - **C. CPU-bound job.** Splitting the job over more uthreads gives no
   speedup, because all uthreads share one kernel thread and so one core.
   pthreads were 2.0 times faster with 2 threads and 3.0 times faster with 4.
+
+### Charts
+
+The same benchmark numbers as bar charts, for slides:
+
+![Create cost](charts/bench_a_create.png)
+
+![Context switch cost](charts/bench_b_switch.png)
+
+![CPU-bound job](charts/bench_c_cpu.png)
+
+## Extra checks
+
+Two more checks were run on copies of the code. Their output is not in
+`results/`.
+
+- **Memory check with valgrind 3.22 (memcheck).** All four tests were run
+  under valgrind. Every test freed all of its heap memory, so there are no
+  leaks (for example `test_edge`: 70 allocs, 70 frees). Out of the box
+  valgrind prints "client switching stacks?" and reports errors on the thread
+  stacks, because it does not know that a `malloc`'d block is being used as a
+  stack. With one extra line in a scratch copy that tells valgrind about each
+  stack (`VALGRIND_STACK_REGISTER`), every test reported 0 errors. That line
+  is not in the submitted code because it needs the valgrind headers. Under
+  valgrind the timing check in `test_blocking` fails, because valgrind slows
+  the program so much that the pthreads no longer finish before the sleep
+  ends; this is a timing effect and not a memory error.
+- **x86-64 check.** The whole of `run_all.sh` was run on x86-64 Ubuntu 24.04
+  (gcc 13.3.0) under Docker's CPU emulation on the same Mac. It built with no
+  warnings and all four tests passed. Its benchmark times are not reported
+  because emulated timings are not meaningful, but the pattern was the same.
+  It has not been run on real x86-64 hardware.
 
 ## Known limits
 

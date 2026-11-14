@@ -1,0 +1,37 @@
+<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 960 540' width='960' height='540'>
+<rect width='960' height='540' fill='#fcfcfb'/>
+<text x='80' y='44' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='24' font-weight='600' fill='#0b0b0b'>More uthreads give no speedup, pthreads use more cores</text>
+<text x='80' y='70' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='15' fill='#52514e'>Wall-clock time for the same CPU-bound job, lower is better. Ubuntu 24.04, 8 cores, average of 5 runs</text>
+<rect x='80' y='90' width='14' height='14' rx='3' fill='#2a78d6'/>
+<text x='100' y='102' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='15' fill='#0b0b0b'>uthreads</text>
+<rect x='190' y='90' width='14' height='14' rx='3' fill='#eb6834'/>
+<text x='210' y='102' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='15' fill='#0b0b0b'>pthreads</text>
+<line x1='80' x2='920' y1='460.0' y2='460.0' stroke='#e4e3df' stroke-width='1'/>
+<text x='70' y='465.0' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='13' fill='#52514e' text-anchor='end'>0</text>
+<line x1='80' x2='920' y1='377.5' y2='377.5' stroke='#e4e3df' stroke-width='1'/>
+<text x='70' y='382.5' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='13' fill='#52514e' text-anchor='end'>250</text>
+<line x1='80' x2='920' y1='295.0' y2='295.0' stroke='#e4e3df' stroke-width='1'/>
+<text x='70' y='300.0' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='13' fill='#52514e' text-anchor='end'>500</text>
+<line x1='80' x2='920' y1='212.5' y2='212.5' stroke='#e4e3df' stroke-width='1'/>
+<text x='70' y='217.5' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='13' fill='#52514e' text-anchor='end'>750</text>
+<line x1='80' x2='920' y1='130.0' y2='130.0' stroke='#e4e3df' stroke-width='1'/>
+<text x='70' y='135.0' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='13' fill='#52514e' text-anchor='end'>1000</text>
+<text x='20' y='295.0' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='13' fill='#52514e' text-anchor='middle' transform='rotate(-90 20 295.0)'>milliseconds</text>
+<path d='M149.0,460 V193.89797000000004 Q149.0,189.89797000000004 153.0,189.89797000000004 H215.0 Q219.0,189.89797000000004 219.0,193.89797000000004 V460 Z' fill='#2a78d6'/>
+<text x='184.0' y='181.89797000000004' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='14' font-weight='600' fill='#0b0b0b' text-anchor='middle'>818</text>
+<path d='M221.0,460 V187.87283000000002 Q221.0,183.87283000000002 225.0,183.87283000000002 H287.0 Q291.0,183.87283000000002 291.0,187.87283000000002 V460 Z' fill='#eb6834'/>
+<text x='256.0' y='175.87283000000002' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='14' font-weight='600' fill='#0b0b0b' text-anchor='middle'>837</text>
+<text x='220.0' y='484' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='14' fill='#0b0b0b' text-anchor='middle'>1 thread</text>
+<path d='M429.0,460 V205.37998999999996 Q429.0,201.37998999999996 433.0,201.37998999999996 H495.0 Q499.0,201.37998999999996 499.0,205.37998999999996 V460 Z' fill='#2a78d6'/>
+<text x='464.0' y='193.37998999999996' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='14' font-weight='600' fill='#0b0b0b' text-anchor='middle'>784</text>
+<path d='M501.0,460 V326.50286 Q501.0,322.50286 505.0,322.50286 H567.0 Q571.0,322.50286 571.0,326.50286 V460 Z' fill='#eb6834'/>
+<text x='536.0' y='314.50286' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='14' font-weight='600' fill='#0b0b0b' text-anchor='middle'>417</text>
+<text x='500.0' y='484' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='14' fill='#0b0b0b' text-anchor='middle'>2 threads</text>
+<path d='M709.0,460 V194.85694999999998 Q709.0,190.85694999999998 713.0,190.85694999999998 H775.0 Q779.0,190.85694999999998 779.0,194.85694999999998 V460 Z' fill='#2a78d6'/>
+<text x='744.0' y='182.85694999999998' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='14' font-weight='600' fill='#0b0b0b' text-anchor='middle'>816</text>
+<path d='M781.0,460 V371.56799 Q781.0,367.56799 785.0,367.56799 H847.0 Q851.0,367.56799 851.0,371.56799 V460 Z' fill='#eb6834'/>
+<text x='816.0' y='359.56799' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='14' font-weight='600' fill='#0b0b0b' text-anchor='middle'>280</text>
+<text x='780.0' y='484' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='14' fill='#0b0b0b' text-anchor='middle'>4 threads</text>
+<line x1='80' x2='920' y1='460' y2='460' stroke='#52514e' stroke-width='1'/>
+<text x='500.0' y='518' font-family='Helvetica Neue, Helvetica, Arial, sans-serif' font-size='13' fill='#52514e' text-anchor='middle'>threads the job is split over</text>
+</svg>
