@@ -61,6 +61,22 @@ make clean
 The build uses `gcc -Wall -Wextra -O2` and gives no warnings
 (`results/build.txt`).
 
+## Running on macOS or Windows
+
+The library needs Linux. On another system, run it in an Ubuntu container
+with Docker Desktop. Build a small image once:
+
+```bash
+printf 'FROM ubuntu:24.04\nRUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev make && useradd -m student\nUSER student\nWORKDIR /work\n' | docker build -t uthread-ubuntu -
+```
+
+Then, from this folder, open an Ubuntu shell as a normal (non-root) user and
+use `make` and the programs exactly as on Linux:
+
+```bash
+docker run --rm -it -v "$PWD":/work -w /work uthread-ubuntu bash
+```
+
 ## Run
 
 Everything at once, with every output saved in `results/`:
