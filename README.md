@@ -431,5 +431,5 @@ The work was divided equally between the two members.
 | Member | Part |
 |---|---|
 | Shehroz Riaz | Library core in `uthread.h` and `uthread.c`: the thread control block and thread table, `uthread_create`, `uthread_yield`, `uthread_exit`, `uthread_join`, `uthread_self`, the round-robin scheduler (`pick_next`, `schedule`), context switching with `ucontext`, and the `wrapper` function. Tests `test_basic.c` and `test_edge.c`, and the `Makefile`. |
-| Member 2 | Preemption and comparison: the timer and signal parts of `uthread.c` (`uthread_init`, `on_tick`, `lock`, `unlock`) and the mutex extension. Tests `test_preempt.c`, `test_blocking.c` and `test_race.c`, the benchmark `bench.c`, `run_all.sh`, and the charts. |
+| Aliyan Zulfiqar | Preemption and comparison: the timer and signal parts of `uthread.c` (`uthread_init`, `on_tick`, `lock`, `unlock`) and the mutex extension. Tests `test_preempt.c`, `test_blocking.c` and `test_race.c`, the benchmark `bench.c`, `run_all.sh`, and the charts. |
 | Both | `README.md`, `EXPLAIN.md` and the report, each member writing the parts about their own code. |
