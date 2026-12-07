@@ -226,7 +226,66 @@ to start in. If the user's function returned straight into nothing the
 program would crash or end. The wrapper calls `uthread_exit` after the user's
 function returns.
 
-## 6. Three small changes an examiner might ask for
+## 6. The visualizer (visual.c and visualizer/index.html)
+
+`visual.c` uses only the public library API, so the library itself is not
+changed by it.
+
+| Function | What it does |
+|---|---|
+| `now_ms` | milliseconds since the start of the current scenario, from `clock_gettime(CLOCK_MONOTONIC)` |
+| `mark` | called by a thread every 50 us; if less than 1.5 ms passed since its last mark it extends the current run segment, otherwise it starts a new one. A gap means the thread was switched out |
+| `spin` | about 50 us of busy work |
+| `worker` | 6000 units of work, marking after each; in the blocking scenarios thread 1 calls `sleep(1)` a quarter of the way through and records when the sleep started and ended |
+| `draw_track` | prints one thread's row in the terminal: for each of 44 columns it looks at the middle of that time slice and prints `z` (asleep), a block (inside a segment), `.` (waiting) or a space (finished), then the first-turn and finish times. Colour codes are used only if `isatty(1)` |
+| `draw` | prints the three rows, then the total time and switch count. For preemptive runs without sleep the rows cover only nine quanta |
+| `scenario` | runs the three workers as cooperative uthreads, preemptive uthreads or pthreads, calls `draw`, then writes their segments as one JSON object |
+| `write_track` | writes one thread's segments and sleep time |
+| `main` | reads up to two quantum values from the command line (default 10 and 2, allowed 1 to 100), prints the legend, runs the six scenarios and saves `visualizer/trace.js`. The first value is also used for the blocking uthreads run |
+
+Each thread writes only into its own arrays, with no `malloc` and no
+`printf`, so the recording is safe under preemption. Only main prints, after
+the threads have finished. `index.html` loads `trace.js`. At every frame
+it works out each thread's state at the playhead from the segments
+(`stateAt`: inside the sleep span is BLOCKED, inside a segment is RUNNING,
+after the last segment is FINISHED, otherwise READY) and moves the thread's
+square to that box. The ready queue is ordered by when each thread last left
+the CPU, which is the round-robin order. When a thread's state changes the
+matching arrow lights up (`arrowFor`). The quantum bar (`showQuantum`) is
+the time since the running thread's current segment started, out of the
+quantum. `jump` moves the playhead to the next or previous event so a switch
+can be shown one step at a time. The timeline bars and the CPU time rows are
+drawn from the same segments.
+
+The rest of the page is built from the same segments too:
+
+| Function in `index.html` | What it does |
+|---|---|
+| `buildStops` | the times at which something happens; events less than 0.6 ms apart count as one step |
+| `buildPlan` | gives each step its time on screen: 1.6 s, or 3.5 s for a gap over 100 ms; four or more ordinary steps in a row are skipped in 3 s (`isKeyStop` keeps the start, the sleep, the finishes and the end) |
+| `narrate` | writes the sentence above the diagram from the latest events |
+| `drawTape` | makes the grid at the top. The total CPU time and idle time are divided into 180 equal units, one per square |
+| `unitTimes` | walks one thread's segments and notes the time at which it has collected each whole unit; the squares are sorted by that time |
+| `quietSpans` | finds the gaps over 1.5 ms in which no thread ran; these become the grey squares |
+| `updateTape` | shows every square whose time has passed the playhead |
+| `showTip`, `hideTip` | show and hide the small card next to the square under the mouse |
+| `buildCards` | makes the event cards: first timer switch, the `sleep(1)`, each thread finishing and the total time |
+| `updateStack` | shows the cards that are due, stacked or as a list |
+| `drawRail` | draws the line beside the list of runs, with its curve at the selected one |
+| `drawLane`, `drawAxis`, `addHatch` | draw one thread's row, the time axis and the stripes for sleep; used by both timelines |
+| `drawCompare` | draws the blocking runs with uthreads and pthreads on one time scale and marks when T2 finished |
+| `buildResults` | fills the table: the start of a thread's first segment is its response time, the end of its last segment is its turnaround time (all threads are created at time 0) |
+| `watch` | selects a run and scrolls to the diagram; used by the buttons and the table rows |
+| `shortName` | the name in the run list and the table; for the two preemptive runs it is made from the recorded quantum |
+| `runIndex`, `finishedAt` | find a run by its id, and the time a thread finished |
+
+Likely question: **Is the animation real or made up?** It is real. Every bar
+is a time span measured while the library ran. Run `./visual` again in front
+of the examiner (or `./visual 20 5` to use other quanta), reload the page
+and it shows the new run, with slightly different
+timings each time.
+
+## 7. Three small changes an examiner might ask for
 
 Each of these was applied, built and run once in Ubuntu, then reverted. After
 any edit run `make` and then the test named below.

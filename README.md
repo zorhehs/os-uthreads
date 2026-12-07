@@ -17,6 +17,7 @@ and its fix.
 | `test_blocking.c` | many-to-one weakness: one blocking call stops every uthread |
 | `test_race.c` | extension: race condition on a shared counter, fixed with the mutex |
 | `bench.c` | uthreads vs pthreads comparison |
+| `visual.c`, `visualizer/` | visual simulation: records a real run and replays it as an animated scheduler page in a browser |
 | `Makefile`, `run_all.sh` | build and run everything |
 | `EXPLAIN.md` | every function explained, viva questions, small changes |
 | `results/` | saved output of every program from a real run |
@@ -372,6 +373,127 @@ The same benchmark numbers as bar charts, for slides:
 
 ![CPU-bound job](charts/bench_c_cpu.png)
 
+## Visualizer
+
+`visual.c` runs six scenarios with the real library and records, every
+50 microseconds, which thread is on the CPU. It draws each run in the terminal,
+writes the result to `visualizer/trace.js`, and `visualizer/index.html` replays
+it as one page.
+
+In the terminal there is one row per thread. Each of the 44 columns shows what
+that thread was doing at the middle of that slice of time, so with uthreads only
+one thread is running in any column, while pthreads overlap. For the preemptive
+runs without `sleep`, only the first nine quanta (90 ms or 18 ms) are drawn,
+because short turns would blur together over a whole run. `first` is when the
+thread first got the CPU and `done` is when it finished, in milliseconds. The
+rows are coloured when the output is a terminal. Output of one run:
+
+```text
+█ running   z asleep   . waiting for a turn   blank: finished
+
+Cooperative, no preemption
+  T1 █████████████                                 first    0  done  368
+  T2 .............████████████████                 first  368  done  797
+  T3 .............................███████████████  first  797  done 1231
+  all done in 1231 ms, 4 thread switches
+
+Preemptive, 10 ms quantum
+  T1 █████..........█████..........█████.........  first    0  done 1355
+  T2 .....█████..........█████..........█████....  first   11  done 1364
+  T3 ..........█████..........█████..........████  first   21  done 1354
+  only the first 90 ms are drawn
+  all done in 1364 ms, 140 thread switches
+
+Preemptive, 2 ms quantum
+  T1 ██████..........█████..........████.........  first    0  done 1297
+  T2 ......█████..........█████..........████....  first    3  done 1298
+  T3 ...........█████..........████..........████  first    5  done 1300
+  only the first 18 ms are drawn
+  all done in 1300 ms, 654 thread switches
+
+Blocking call, uthreads
+  T1 .....█zzzzzzzzzzzzzzzzzz██.....██.....███..   first    0  done 2424
+  T2 ..███.......................███.....██......  first   10  done 2462
+  T3 ██........................██.....███.....███  first   20  done 2454
+  all done in 2462 ms, 149 thread switches
+
+Blocking call, pthreads
+  T1 ████zzzzzzzzzzzzzzzzzzzzzzzzzzzzz███████████  first    0  done 1536
+  T2 ███████████████                               first    0  done  511
+  T3 ███████████████                               first    0  done  511
+  all done in 1536 ms, switching done by the kernel
+
+Busy work, pthreads
+  T1 ████████████████████████████████████████████  first    0  done  547
+  T2 ████████████████████████████████████████████  first    0  done  547
+  T3 ████████████████████████████████████████████  first    0  done  543
+  all done in 547 ms, switching done by the kernel
+
+saved visualizer/trace.js, open visualizer/index.html in a browser
+```
+
+At the top is a grid of squares for the selected run. Each square is a few
+milliseconds of CPU time, in the colour of the thread that got it, and they
+appear in place as the run plays; a grey square is that long with no thread
+running. Pointing at a square shows its thread, its length and its time in the
+run. Further down is an animated scheduler diagram: T1, T2 and T3 move
+between the ready queue, the CPU, the blocked box and the finished box, and the
+arrow for each change (dispatch, timer signal, `sleep()`, wakes up, finishes)
+lights up when it happens. In the preemptive scenarios a bar in the CPU box
+fills up as the running thread uses its quantum, the blocked box counts down to
+the end of `sleep(1)`, and the ready queue marks which thread runs next. The
+diagram also shows each thread's CPU time so far; below it is a timeline with one row per thread. A sentence above
+the diagram says what has just happened. So that the switches can be followed,
+the replay is paced by scheduling step, not by the clock: each step is held for
+about a second and a half, and long stretches of the same round-robin pattern
+are fast-forwarded and labelled as such. All times shown are the measured
+ones. Cards above the
+diagram report the main events of the run, and clicking them opens the list.
+The page has a
+light and a dark theme: the three threads are three shades of red in the light
+one and three shades of purple in the dark one, and idle time is grey in both.
+
+Further down, the two blocking runs are drawn one above the other on the same
+time scale, with the sleep hatched and a mark where T2 finished in each. Last
+comes a table with one row per run: total time, thread switches, and for each
+thread its response time (first turn) and turnaround time (finish). Clicking a
+row plays that run. Everything in both is worked out from `trace.js`.
+
+The scenarios are: cooperative with no preemption; preemptive with a 10 ms
+and a 2 ms quantum by default; a thread calling `sleep(1)` with uthreads and with
+pthreads; and the same busy work with pthreads.
+
+Run it inside Linux (or the Docker shell), then open the page in any browser:
+
+```bash
+make visual && ./visual
+```
+
+```bash
+open visualizer/index.html
+```
+
+The two quanta can be changed without editing any code. Give one or two values
+from 1 to 100 ms, then reload the page; its labels and numbers follow the new
+recording. The first value is also used for the blocking uthreads run.
+
+```bash
+./visual 20 5
+```
+
+`open` is the macOS command; on Linux use `xdg-open`. The page needs no
+internet and no server. Pick a run from the list beside the diagram; picking it
+again starts it over. Space plays or pauses, the `‹ Back` and `Next ›` buttons
+(or the `,` and `.` keys) step to the previous or next scheduling event, the
+left and right arrow keys change the scenario, and dragging on the timeline
+moves the playhead. The 0.5x, 1x and 2x buttons set the pace. With
+"Autoplay" on, the next scenario starts by itself when one ends. The fonts are
+ones that come with macOS, so other systems show similar fonts instead. The
+trace in the repository is from a real run; running `./visual` again replaces
+it with a new one.
+
+![Visualizer, blocking call with uthreads](visualizer/screenshot.png)
+
 ## Extra checks
 
 Two more checks were run on copies of the final code. Their output is not in
@@ -406,6 +528,9 @@ Two more checks were run on copies of the final code. Their output is not in
   thread. A preempted thread can find it changed by another thread.
 - The mutex is a simple one: a waiting thread yields in a loop, there is no
   waiting queue and no check that the thread that unlocks is the owner.
+- A thread that locks a mutex it already holds waits for itself forever. No
+  deadlock message appears, because a thread waiting on a mutex still counts
+  as ready.
 - A finished thread keeps its slot and stack until another thread joins it.
 - `uthread_init` may be called again to change mode, but only from main and
   only when no other thread is alive.

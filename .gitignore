@@ -4,6 +4,7 @@ test_edge
 test_blocking
 test_race
 bench
+visual
 *.o
 *.zip
 .DS_Store

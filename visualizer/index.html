@@ -1,0 +1,1512 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How three threads share a CPU</title>
+<style>
+:root {
+  --t1: #dc4331;
+  --t2: #ea7a76;
+  --t3: #f5bcc3;
+  --orange: #dc4331;
+  --l4: #f0b0b6;
+  --l5: #dc4331;
+  --l6: #ea7a76;
+  --good: #dc4331;
+  --bad: #b3261e;
+  --accent: #dc4331;
+  --paper: #fafafa;
+  --ink: #141416;
+  --dim: #55555a;
+  --soft: #77777c;
+  --band: #fafafa;
+  --bar: #fafafa;
+  --rule: #e4e4e7;
+  --grid: #ececee;
+  --lane: #f1f1f2;
+  --hatch: #c9c9ce;
+  --arrow: #d5d5d9;
+  --slot: #f0f0f1;
+  --idle: #c9c9ce;
+  --knob: #141416;
+  --tip: #000;
+  --tipInk: #fff;
+  --tipSoft: #a1a1a6;
+  --serif: "Iowan Old Style", "Palatino Linotype", "URW Palladio L", P052, serif;
+  --body: Seravek, "Gill Sans Nova", Ubuntu, Calibri, "DejaVu Sans", source-sans-pro, sans-serif;
+  --code: ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+  --ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --bounce: cubic-bezier(0.34, 1.6, 0.64, 1);
+}
+:root[data-theme="dark"] {
+  --t1: #54479f;
+  --t2: #8c74f2;
+  --t3: #c9bdfb;
+  --orange: #54479f;
+  --l4: #322c57;
+  --l5: #8c74f2;
+  --l6: #c9bdfb;
+  --good: #8c74f2;
+  --bad: #ff8f9c;
+  --accent: #8c74f2;
+  --paper: #0f0f0f;
+  --ink: #f2f2f3;
+  --dim: #b4b4b9;
+  --soft: #8a8a8f;
+  --band: #0f0f0f;
+  --bar: #0f0f0f;
+  --rule: #26262a;
+  --grid: #1c1c20;
+  --lane: #161619;
+  --hatch: #4a4858;
+  --arrow: #3b3a45;
+  --slot: #1c1b21;
+  --idle: #3d3d46;
+  --knob: #c9bdfb;
+  --tip: #fafafa;
+  --tipInk: #111113;
+  --tipSoft: #6b6b72;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: calc(7rem / 6)/1.5 var(--body);
+  overflow-x: hidden;
+}
+button { font-family: var(--body); color: inherit; }
+.topbar { height: 60px; background: var(--bar); border-bottom: 1px solid var(--rule); }
+.topbar > div { max-width: 780px; height: 100%; margin: 0 auto; padding: 0 16px; display: flex; align-items: center; justify-content: space-between; }
+.logo { display: grid; grid-template-columns: repeat(3, 23px); grid-auto-rows: 23px; gap: 2px; }
+.logo i { border-radius: 4px; display: flex; align-items: center; justify-content: center; font: normal 600 14px var(--body); color: #fff; box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.25); }
+.theme { display: flex; border: 1px solid var(--soft); border-radius: 9px; overflow: hidden; background: var(--paper); }
+.theme button { width: 46px; height: 38px; border: 0; background: none; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.theme button.on { background: var(--knob); color: var(--paper); }
+.theme svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.band { height: 420px; background: var(--band); border-bottom: 1px solid var(--rule); overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; }
+#tape { display: grid; grid-template-columns: repeat(20, minmax(0, 1fr)); gap: min(8px, 1vw); width: min(750px, calc(100% - 32px)); }
+#tape i { position: relative; aspect-ratio: 1; border-radius: min(7px, 1vw); background: var(--slot); cursor: pointer; }
+#tape i b { position: absolute; inset: 0; border-radius: min(7px, 1vw); opacity: 0; pointer-events: none; }
+#tape i.on b { opacity: 1; animation: pop 0.35s var(--ease) both; }
+@keyframes pop { from { opacity: 0; transform: scale(0.4); } to { opacity: 1; transform: none; } }
+#tape i b { transition: border-radius 0.2s; }
+#tape i.on:hover { background: transparent; }
+#tape i.on:hover b { border-radius: 50%; }
+#tape i.on:hover::after { content: ""; position: absolute; inset: -7px; background: var(--c); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44'%3E%3Ccircle cx='22' cy='22' r='20' fill='none' stroke='black' stroke-width='3.4' stroke-linecap='round' stroke-dasharray='0 12.566'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44'%3E%3Ccircle cx='22' cy='22' r='20' fill='none' stroke='black' stroke-width='3.4' stroke-linecap='round' stroke-dasharray='0 12.566'/%3E%3C/svg%3E") center / contain no-repeat; }
+#tip { position: absolute; min-width: 190px; padding: 10px 16px; background: var(--tip); color: var(--tipInk); border-radius: 12px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18); line-height: 1.35; pointer-events: none; z-index: 5; opacity: 0; transform: translateY(6px); transition: opacity 0.15s, transform 0.15s; }
+#tip.show { opacity: 1; transform: none; }
+#tip b { display: block; font-size: 1.1rem; }
+#tip span { display: block; color: var(--tipSoft); font-size: 1rem; white-space: nowrap; }
+:root[data-theme="dark"] #tok2 { color: #1b1536; }
+:root[data-theme="dark"] .t1 { color: #8f80e0; }
+:root[data-theme="dark"] .t2 { color: #a893ff; }
+:root[data-theme="dark"] .tapeKey { border-left-color: var(--accent); }
+:root:not([data-theme="dark"]) #tok2, :root:not([data-theme="dark"]) #tok3 { color: #4a0f0a; }
+:root:not([data-theme="dark"]) .t1 { color: #b42f20; }
+:root:not([data-theme="dark"]) .t2 { color: #d4534f; }
+:root:not([data-theme="dark"]) .t3 { color: #b8606c; }
+.prose { max-width: 780px; margin: 0 auto; padding: 0 16px; }
+h1, h2 { font-family: var(--serif); line-height: 1.2; }
+h1 { margin: 0; padding: 48px 0 32px; font-size: 3rem; text-align: center; }
+.prose p { margin: 0 0 1.6rem; }
+.prose h2 { margin: 0; padding: 32px 0 16px; font-size: 2rem; }
+.prose code { font: 0.88em var(--code); background: var(--band); padding: 1px 5px; border-radius: 4px; }
+.t1, .t2, .t3 { font-weight: 700; }
+.t1 { color: var(--t1); }
+.t2 { color: var(--t2); }
+.t3 { color: var(--t3); }
+.tapeKey { padding: 0 0 0 14px; border-left: 0.5rem solid var(--orange); }
+.go { border: 1px solid var(--soft); border-radius: 8px; background: var(--paper); padding: 6px 16px; font-size: 1rem; cursor: pointer; }
+.go:hover { background: var(--band); }
+.figure { display: grid; grid-template-columns: 180px minmax(0, 1040px); gap: 20px; justify-content: center; padding: 12px 20px 24px; }
+.rail { position: sticky; top: 0; align-self: start; padding-top: 96px; }
+.railBody { position: relative; }
+#railLine { position: absolute; left: 0; top: 0; width: 20px; height: 100%; overflow: visible; }
+#railLine path { fill: none; stroke-width: 2; stroke-linecap: round; }
+#railBase { stroke: var(--rule); }
+#railActive { stroke: var(--accent); }
+#list button { display: block; width: 100%; height: 44px; padding: 0 0 0 20px; border: 0; background: none; text-align: left; font-size: 1rem; color: var(--soft); cursor: pointer; white-space: nowrap; transition: transform 0.3s var(--bounce), color 0.16s; }
+#list button:hover { color: var(--ink); transform: translateX(5px); }
+#list button.active { color: var(--ink); transform: translateX(10px); }
+#view { display: flow-root; }
+#stack { position: relative; height: 76px; width: 440px; max-width: 100%; margin: 20px auto 16px; z-index: 20; }
+.note { position: absolute; left: 0; top: 0; width: 100%; height: 76px; display: flex; align-items: center; gap: 16px; padding: 0 16px 0 18px; background: var(--paper); border: 1px solid var(--rule); border-radius: 16px; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.08); transform-origin: 50% 0; transition: transform 0.4s var(--bounce), opacity 0.22s; cursor: pointer; }
+.note.off { opacity: 0; pointer-events: none; transform: translateY(22px) scale(0.95); }
+.note > * { transition: opacity 0.2s; }
+.note.behind > * { opacity: 0; }
+.note .words { flex: 1; min-width: 0; line-height: 1.3; }
+.note .words b { display: block; font-size: 1rem; white-space: nowrap; }
+.note .words span { display: block; color: var(--soft); font-size: 0.85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.note button { border: 1px solid var(--accent); border-radius: 8px; padding: 3px 9px; background: none; color: var(--accent); font-size: 0.8rem; cursor: pointer; white-space: nowrap; }
+.note.waiting { visibility: hidden; }
+.glyph { width: 98px; flex: none; }
+.cells { display: grid; grid-template-columns: repeat(10, 8px); grid-auto-rows: 8px; gap: 2px; }
+.cells i { background: var(--slot); border-radius: 2px; transition: background 0.25s; }
+.cells i.lit { background: var(--c); }
+.note.off .cells i.lit { background: var(--slot); }
+.bars { display: flex; align-items: flex-end; gap: 5px; height: 34px; }
+.bars i { width: 10px; border-radius: 2px; background: var(--rule); transition: height 0.5s var(--bounce); }
+.bars i.now { background: var(--good); }
+.note.off .bars i { height: 3px !important; }
+#show.in { animation: fadein 0.45s ease; }
+@keyframes fadein { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+#title { margin: 0; font: 700 1.5rem/1.2 var(--serif); text-align: center; }
+#note { margin: 4px auto 12px; max-width: 900px; text-align: center; color: var(--soft); font-size: 1rem; font-style: italic; }
+.card { border: 2px solid var(--rule); border-radius: 16px; padding: 12px 10px 2px; }
+.readout { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 32px; margin-bottom: 10px; font-size: 1rem; color: var(--soft); }
+.readout b { color: var(--ink); margin-left: 6px; font-variant-numeric: tabular-nums; }
+#stage { position: relative; height: 384px; background: var(--band); border-radius: 10px; line-height: 1.5; }
+#stage svg.arrows { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.arrow { fill: none; stroke: var(--arrow); stroke-width: 2; transition: stroke 0.15s; }
+.arrow.hot { stroke: var(--ink); stroke-width: 3; }
+.alabel { font: 14px var(--body); fill: var(--soft); }
+.alabel.hot { fill: var(--ink); font-weight: 700; }
+.box { position: absolute; border: 2px solid var(--rule); border-radius: 10px; background: var(--paper); }
+.box .name { position: absolute; left: 10px; top: 5px; font: 700 15px var(--body); }
+.box .sub { position: absolute; right: 10px; top: 5px; font: 14px var(--body); color: var(--soft); }
+.slot { position: absolute; border: 2px dashed var(--rule); border-radius: 8px; }
+
+#cpuNote { position: absolute; font: 14px/1.4 var(--body); color: var(--bad); text-align: center; display: none; }
+.token { position: absolute; width: 64px; height: 50px; border-radius: 8px; color: #fff; font: 700 19px var(--body); display: flex; align-items: center; justify-content: center; box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.18); transition: left var(--move, 0.6s) ease-in-out, top var(--move, 0.6s) ease-in-out, opacity 0.4s; }
+.token .bar { position: absolute; left: 7px; right: 7px; bottom: 7px; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, 0.35); }
+.token .bar span { display: block; height: 100%; width: 0; background: #fff; }
+.token.finished { opacity: 0.45; }
+#timeline { width: 100%; display: block; margin-top: 12px; cursor: col-resize; user-select: none; touch-action: none; }
+#timeline .tick, #compare .tick { font: 13px var(--body); fill: var(--soft); }
+#timeline .lane, #compare .lane { font: 700 14px var(--body); fill: var(--ink); }
+#timeline .tag { font: 700 13px var(--body); fill: var(--ink); }
+.controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+.controls button { font-size: 1rem; padding: 4px 14px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); cursor: pointer; }
+.controls button:hover { background: var(--band); }
+.controls #play { background: var(--knob); border-color: var(--knob); color: var(--paper); min-width: 78px; }
+.speeds { display: flex; gap: 4px; margin-left: 10px; }
+.speeds button { color: var(--soft); }
+.speeds button.on { color: var(--ink); border-color: var(--ink); font-weight: 700; }
+#auto { margin-left: auto; }
+#now { margin: 0 0 10px; min-height: 30px; text-align: center; font-size: 1.2rem; }
+.skipping .token { opacity: 0.2; }
+.skipping #quantum, .skipping .tagNote { visibility: hidden; }
+.panel { position: absolute; font: 14px var(--body); }
+.panel .head { color: var(--soft); border-bottom: 1px solid var(--rule); padding-bottom: 2px; margin-bottom: 4px; }
+.cpuRow { display: grid; grid-template-columns: 26px 1fr 78px; gap: 8px; align-items: center; line-height: 22px; }
+.track { height: 7px; border-radius: 4px; background: var(--rule); overflow: hidden; }
+.track span { display: block; height: 100%; width: 0; background: var(--c); }
+.cpuRow .ms { text-align: right; font-variant-numeric: tabular-nums; }
+#quantum { position: absolute; display: flex; align-items: center; gap: 10px; font: 13px var(--body); color: var(--soft); }
+#quantum .track { flex: 1; height: 5px; }
+#quantum .track span { background: var(--ink); }
+.tagNote { position: absolute; font: 13px var(--body); color: var(--soft); white-space: nowrap; display: none; }
+#compare { width: 100%; display: block; margin-bottom: 1.2rem; }
+#compare .end { font: 700 13px var(--body); fill: var(--ink); }
+#compare .asleep { paint-order: stroke; stroke: var(--paper); stroke-width: 4px; }
+.results { overflow-x: auto; }
+.results table { width: 100%; border-collapse: collapse; font-size: 1rem; font-variant-numeric: tabular-nums; }
+.results th, .results td { padding: 7px 6px; border-bottom: 1px solid var(--rule); text-align: right; white-space: nowrap; }
+.results th { font-weight: 400; color: var(--soft); }
+.results th[colspan] { text-align: center; }
+.results .run { text-align: left; }
+.results td.run button { padding: 0; border: 0; background: none; font-size: 1rem; cursor: pointer; }
+.results tbody tr { cursor: pointer; }
+.results tbody tr:hover { background: var(--lane); }
+.results tr.active td.run { box-shadow: inset 3px 0 0 var(--accent); }
+.results tr.active .run, .results tr.active .run button { font-weight: 700; }
+.results .run { padding-left: 10px; }
+footer { margin-top: 48px; padding: 28px 16px; background: var(--band); color: var(--soft); font-size: 1rem; text-align: center; }
+footer p { margin: 0; }
+.missing { padding: 40px; color: var(--soft); text-align: center; }
+@media (max-width: 1300px) {
+  .alabel { font-size: 12px; }
+}
+@media (max-width: 1260px) {
+  .figure { grid-template-columns: minmax(0, 1040px); gap: 0; padding: 12px 12px 24px; }
+  .rail { position: static; padding-top: 0; }
+  #railLine { display: none; }
+  #list { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 18px; }
+  #list button { width: auto; padding: 0; height: 34px; }
+  #list button.active, #list button:hover { transform: none; }
+  #list button.active { font-weight: 700; }
+}
+@media (max-height: 900px) {
+  #stack { margin: 8px auto; }
+  #note { margin-bottom: 8px; }
+  .readout, #now { margin-bottom: 6px; }
+}
+@media (max-width: 800px) {
+  .band { height: 320px; }
+  h1 { font-size: 2.2rem; }
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="topbar">
+    <div>
+      <span class="logo" aria-label="operating systems">
+        <i style="background: var(--t1)">O</i><i style="background: var(--t2)">P</i><i style="background: var(--t3)">S</i>
+        <i style="background: var(--l4)">S</i><i style="background: var(--l5)">Y</i><i style="background: var(--l6)">S</i>
+      </span>
+      <span class="theme">
+        <button id="light" aria-label="light theme"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"></circle><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"></path></svg></button>
+        <button id="dark" aria-label="dark theme"><svg viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"></path></svg></button>
+      </span>
+    </div>
+  </header>
+  <div class="band">
+    <div id="tape"></div>
+    <div id="tip"><b></b><span></span></div>
+  </div>
+  <article>
+    <div class="prose">
+      <h1>User-Level Threads</h1>
+      <p>Threads let a program do several things at once. Normally the operating system creates them and decides which one runs.</p>
+      <p>Here we do that ourselves. Our library runs three threads, <span class="t1">T1</span>, <span class="t2">T2</span> and <span class="t3">T3</span>, inside just one kernel thread and switches between them on its own. Everything you see was recorded from a real run.</p>
+      <p class="tapeKey" id="tapeKey"></p>
+      <h2>Watch the scheduler</h2>
+      <p>Pick a run on the left and watch the threads move.</p>
+    </div>
+    <div class="figure">
+      <nav class="rail">
+        <div class="railBody">
+          <svg id="railLine"><path id="railBase"></path><path id="railActive"></path></svg>
+          <div id="list"></div>
+        </div>
+      </nav>
+      <div id="view">
+        <div id="stack"></div>
+        <section id="show">
+          <h3 id="title"></h3>
+          <p id="note"></p>
+          <div class="card">
+            <div class="readout">
+              <span>time <b id="rTime"></b></span>
+              <span>thread switches <b id="rSwitch"></b></span>
+            </div>
+            <p id="now"></p>
+            <div id="stage"></div>
+            <svg id="timeline"></svg>
+            <div class="controls">
+              <button id="play">Play</button>
+              <button id="prev">‹ Back</button>
+              <button id="next">Next ›</button>
+              <span class="speeds" id="speeds"></span>
+              <button id="auto">Autoplay: on</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+    <div class="prose">
+      <h2>The timer shares the CPU</h2>
+      <p>A thread that never stops would keep the CPU forever. So the library sets a timer with <code>setitimer</code>. When a thread's time is up, a <code>SIGVTALRM</code> signal arrives and the next ready thread gets its turn.</p>
+      <p><button class="go" data-run="rr-a"></button> <button class="go" data-run="rr-b"></button></p>
+      <h2>One blocking call stops everything</h2>
+      <p>The kernel only sees one thread. When <span class="t1">T1</span> calls <code>sleep(1)</code>, the kernel puts that thread to sleep, so <span class="t2">T2</span> and <span class="t3">T3</span> stop too, even though they were ready to run.</p>
+      <p><button class="go" data-run="block-u">Watch it happen</button></p>
+      <h2>With kernel threads</h2>
+      <p>With <code>pthreads</code> the kernel knows about all three. Only the thread that sleeps stops, and the others keep going.</p>
+      <svg id="compare"></svg>
+      <p><button class="go" data-run="block-p">Try the same with pthreads</button></p>
+      <h2>All the runs side by side</h2>
+      <p>Times are in milliseconds from the start of each run. Click a run to watch it.</p>
+      <div class="results">
+        <table>
+          <thead>
+            <tr><th class="run" rowspan="2">Run</th><th rowspan="2">Total</th><th rowspan="2">Switches</th><th colspan="3">First turn</th><th colspan="3">Finished</th></tr>
+            <tr><th>T1</th><th>T2</th><th>T3</th><th>T1</th><th>T2</th><th>T3</th></tr>
+          </thead>
+          <tbody id="results"></tbody>
+        </table>
+      </div>
+    </div>
+  </article>
+  <footer>
+    <p id="source"></p>
+  </footer>
+</div>
+<script src="trace.js"></script>
+<script>
+const SPEEDS = [0.5, 1, 2];
+const STEP_MS = 1600;
+const LONG_MS = 3500;
+const SKIP_MS = 3000;
+const TOKEN_W = 64;
+const TOKEN_H = 50;
+const ROW = 30;
+const LEFT = 40;
+const TOP = 4;
+const AXIS = 22;
+const HEAD = 22;
+
+let current = 0;
+let playhead = 0;
+let speed = 1;
+let stops = [];
+let plan = [];
+let playing = false;
+let lastFrame = 0;
+let width = 0;
+let events = [];
+let boxes = {};
+let previous = [];
+let hot = {};
+let cards = [];
+let cells = [];
+let opened = false;
+let autoAll = true;
+let nextTimer = 0;
+let frame = 0;
+let railAt = null;
+let hoverAt = 0;
+let hoverTarget = 0;
+let hoverSize = 0;
+let railBusy = false;
+
+const COLS = 20;
+const ROWS = 9;
+const NAMES = {
+  "coop": "Cooperative",
+  "block-u": "Blocking, uthreads",
+  "block-p": "Blocking, pthreads",
+  "cpu-p": "Busy, pthreads"
+};
+
+const svg = document.getElementById("timeline");
+const stage = document.getElementById("stage");
+const playButton = document.getElementById("play");
+const style = getComputedStyle(document.documentElement);
+
+function color(name) {
+  return style.getPropertyValue("--" + name).trim();
+}
+
+function scenario() {
+  return TRACE.scenarios[current];
+}
+
+function shortName(s) {
+  return NAMES[s.id] || s.quantum + " ms quantum";
+}
+
+function isPthreads() {
+  return scenario().mode === "pthreads";
+}
+
+function niceStep(total) {
+  const rough = total / 10;
+  const power = Math.pow(10, Math.floor(Math.log10(rough)));
+  for (const m of [1, 2, 5, 10]) {
+    if (m * power >= rough) {
+      return m * power;
+    }
+  }
+  return 10 * power;
+}
+
+function xOf(ms) {
+  return LEFT + (ms / scenario().total) * (width - LEFT - 8);
+}
+
+function make(tag, attrs, parent) {
+  const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const key in attrs) {
+    el.setAttribute(key, attrs[key]);
+  }
+  parent.appendChild(el);
+  return el;
+}
+
+function div(className, box, parent) {
+  const el = document.createElement("div");
+  el.className = className;
+  el.style.left = box.x + "px";
+  el.style.top = box.y + "px";
+  el.style.width = box.w + "px";
+  el.style.height = box.h + "px";
+  parent.appendChild(el);
+  return el;
+}
+
+function switchLabel() {
+  if (isPthreads()) {
+    return "kernel";
+  }
+  return scenario().mode === "preemptive" ? "timer signal" : "yield";
+}
+
+function arrow(name, d, label, lx, ly, parent) {
+  make("path", { id: "a-" + name, class: "arrow", d: d, "marker-end": "url(#head)" }, parent);
+  const text = make("text", { id: "l-" + name, class: "alabel", x: lx, y: ly, "text-anchor": "middle" }, parent);
+  text.textContent = label;
+}
+
+function slots() {
+  const cpu = boxes.cpu;
+  const count = isPthreads() ? scenario().threads.length : 1;
+  const gap = 14;
+  const total = count * (TOKEN_W + 8) + (count - 1) * gap;
+  const list = [];
+  for (let i = 0; i < count; i++) {
+    list.push({
+      x: cpu.x + (cpu.w - total) / 2 + i * (TOKEN_W + 8 + gap),
+      y: cpu.y + 34,
+      w: TOKEN_W + 8,
+      h: TOKEN_H + 8
+    });
+  }
+  return list;
+}
+
+function drawStage() {
+  const W = stage.clientWidth;
+  boxes = {
+    ready: { x: 20, y: 60, w: W * 0.3, h: 150 },
+    cpu: { x: W * 0.4, y: 60, w: W * 0.26, h: 150 },
+    blocked: { x: W * 0.76, y: 60, w: W * 0.24 - 20, h: 150 },
+    finished: { x: W * 0.4, y: 272, w: W * 0.26, h: 92 }
+  };
+  stage.innerHTML = "";
+  const art = make("svg", { class: "arrows" }, stage);
+  const defs = make("defs", {}, art);
+  const head = make("marker", { id: "head", viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" }, defs);
+  make("path", { d: "M0,0 L10,5 L0,10 z", fill: color("arrow") }, head);
+  const hotHead = make("marker", { id: "hotHead", viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 5, markerHeight: 5, orient: "auto-start-reverse" }, defs);
+  make("path", { d: "M0,0 L10,5 L0,10 z", fill: color("ink") }, hotHead);
+
+  const r = boxes.ready;
+  const c = boxes.cpu;
+  const b = boxes.blocked;
+  const f = boxes.finished;
+  const rRight = r.x + r.w;
+  const midRC = (rRight + c.x) / 2;
+  arrow("dispatch", "M" + (rRight + 4) + "," + (c.y + 45) + " L" + (c.x - 4) + "," + (c.y + 45), "dispatch", midRC, c.y + 37, art);
+  arrow("preempt", "M" + (c.x - 4) + "," + (c.y + 95) + " L" + (rRight + 4) + "," + (c.y + 95), switchLabel(), midRC, c.y + 115, art);
+  arrow("block", "M" + (c.x + c.w + 4) + "," + (c.y + 65) + " L" + (b.x - 4) + "," + (c.y + 65), "sleep()", (c.x + c.w + b.x) / 2, c.y + 57, art);
+  const bMid = b.x + b.w / 2;
+  const rMid = r.x + r.w / 2;
+  arrow("wake", "M" + bMid + "," + (b.y - 4) + " L" + bMid + "," + 22 + " L" + rMid + "," + 22 + " L" + rMid + "," + (r.y - 4), "wakes up", (rMid + bMid) / 2, 16, art);
+  arrow("exit", "M" + (c.x + c.w / 2) + "," + (c.y + c.h + 4) + " L" + (c.x + c.w / 2) + "," + (f.y - 4), "finishes", c.x + c.w / 2 + 40, (c.y + c.h + f.y) / 2 + 4, art);
+
+  const names = {
+    ready: ["ready queue", ""],
+    cpu: ["CPU", isPthreads() ? scenario().threads.length + " kernel threads" : "1 kernel thread"],
+    blocked: ["blocked", ""],
+    finished: ["finished", ""]
+  };
+  for (const key in boxes) {
+    const el = div("box", boxes[key], stage);
+    el.innerHTML = '<span class="name">' + names[key][0] + '</span><span class="sub">' + names[key][1] + "</span>";
+  }
+  slots().forEach(function (s) {
+    div("slot", s, stage);
+  });
+  const note = div("", { x: c.x + 10, y: c.y + 30, w: c.w - 20, h: 70 }, stage);
+  note.id = "cpuNote";
+  note.textContent = "Asleep. Nothing can run.";
+
+  const quantum = div("", { x: c.x + 12, y: c.y + c.h - 24, w: c.w - 24, h: 16 }, stage);
+  quantum.id = "quantum";
+  quantum.innerHTML = '<span class="track"><span></span></span><span id="qText"></span>';
+  div("tagNote", { x: 0, y: 0, w: TOKEN_W, h: 14 }, stage).id = "nextTag";
+  div("tagNote", { x: 0, y: 0, w: TOKEN_W, h: 14 }, stage).id = "wakeTag";
+
+  const usage = div("panel", { x: 20, y: 252, w: r.w, h: 112 }, stage);
+  usage.innerHTML = '<div class="head">CPU time so far</div>' + scenario().threads.map(function (thread, i) {
+    return '<div class="cpuRow" style="--c: ' + color("t" + (i + 1)) + '"><b>' + thread.name + '</b><span class="track"><span></span></span><span class="ms"></span></div>';
+  }).join("");
+
+  scenario().threads.forEach(function (thread, i) {
+    const token = document.createElement("div");
+    token.className = "token";
+    token.id = "tok" + i;
+    token.style.background = color("t" + (i + 1));
+    token.innerHTML = thread.name + '<span class="bar"><span></span></span>';
+    stage.appendChild(token);
+  });
+}
+
+function addHatch(parent, id) {
+  const defs = make("defs", {}, parent);
+  const pattern = make("pattern", { id: id, width: 6, height: 6, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" }, defs);
+  make("rect", { width: 6, height: 6, fill: color("lane") }, pattern);
+  make("rect", { width: 2, height: 6, fill: color("hatch") }, pattern);
+}
+
+function drawLane(parent, thread, i, y, wide, x, hatch) {
+  make("rect", { x: LEFT, y: y + 6, width: wide - LEFT - 8, height: ROW - 12, fill: color("lane") }, parent);
+  const name = make("text", { x: 0, y: y + ROW / 2 + 4, class: "lane" }, parent);
+  name.textContent = thread.name;
+  function bar(span, fill) {
+    make("rect", { x: x(span[0]), y: y + 6, width: Math.max(1, x(span[1]) - x(span[0])), height: ROW - 12, fill: fill }, parent);
+  }
+  if (thread.sleep) {
+    bar(thread.sleep, "url(#" + hatch + ")");
+  }
+  thread.segs.forEach(function (seg) {
+    bar(seg, color("t" + (i + 1)));
+  });
+}
+
+function drawAxis(parent, total, top, bottom, x) {
+  const step = niceStep(total);
+  for (let t = 0; t <= total; t += step) {
+    make("line", { x1: x(t), x2: x(t), y1: top, y2: bottom + 4, stroke: color("grid") }, parent);
+    const label = make("text", { x: x(t), y: bottom + 16, "text-anchor": "middle", class: "tick" }, parent);
+    label.textContent = t;
+  }
+  const unit = make("text", { x: 0, y: bottom + 16, class: "tick" }, parent);
+  unit.textContent = "ms";
+}
+
+function runIndex(id) {
+  return TRACE.scenarios.findIndex(function (s) {
+    return s.id === id;
+  });
+}
+
+function finishedAt(thread) {
+  return thread.segs[thread.segs.length - 1][1];
+}
+
+function drawCompare() {
+  const chart = document.getElementById("compare");
+  const runs = [TRACE.scenarios[runIndex("block-u")], TRACE.scenarios[runIndex("block-p")]];
+  const wide = chart.clientWidth || 748;
+  const total = Math.max(runs[0].total, runs[1].total);
+  const group = HEAD + runs[0].threads.length * ROW + 10;
+  const bottom = runs.length * group;
+  function x(ms) {
+    return LEFT + (ms / total) * (wide - LEFT - 8);
+  }
+  chart.setAttribute("viewBox", "0 0 " + wide + " " + (bottom + AXIS));
+  chart.setAttribute("height", bottom + AXIS);
+  chart.innerHTML = "";
+  addHatch(chart, "hatch2");
+  drawAxis(chart, total, HEAD, bottom, x);
+
+  runs.forEach(function (s, k) {
+    const top = k * group;
+    const title = make("text", { x: 0, y: top + 15, class: "lane" }, chart);
+    title.textContent = k ? "With pthreads" : "With uthreads";
+    s.threads.forEach(function (thread, i) {
+      const y = top + HEAD + i * ROW;
+      drawLane(chart, thread, i, y, wide, x, "hatch2");
+      if (thread.sleep) {
+        const label = make("text", { x: x((thread.sleep[0] + thread.sleep[1]) / 2), y: y + ROW / 2 + 4, "text-anchor": "middle", class: "tick asleep" }, chart);
+        label.textContent = "asleep";
+      }
+    });
+    const second = s.threads[1];
+    const at = x(finishedAt(second));
+    const left = at > wide / 2;
+    make("line", { x1: at, x2: at, y1: top + 4, y2: top + HEAD + 2 * ROW - 2, stroke: color("ink"), "stroke-width": 1.5 }, chart);
+    const done = make("text", { x: at + (left ? -6 : 6), y: top + 15, "text-anchor": left ? "end" : "start", class: "end" }, chart);
+    done.textContent = second.name + " done at " + finishedAt(second).toFixed(0) + " ms";
+  });
+}
+
+function watch(index) {
+  select(index);
+  document.getElementById("stack").scrollIntoView({ behavior: "smooth" });
+}
+
+function buildResults() {
+  const body = document.getElementById("results");
+  TRACE.scenarios.forEach(function (s, i) {
+    const first = s.threads.map(function (thread) {
+      return thread.segs[0][0];
+    });
+    const times = [s.total].concat(first, s.threads.map(finishedAt)).map(function (ms) {
+      return "<td>" + ms.toFixed(0) + "</td>";
+    });
+    times.splice(1, 0, "<td>" + (s.switches === null ? "by the kernel" : s.switches) + "</td>");
+    const row = body.insertRow();
+    row.innerHTML = '<td class="run"><button>' + shortName(s) + "</button></td>" + times.join("");
+    row.addEventListener("click", function () {
+      watch(i);
+    });
+  });
+}
+
+function drawTimeline() {
+  const s = scenario();
+  width = svg.clientWidth || 900;
+  const height = TOP + s.threads.length * ROW + AXIS;
+  svg.setAttribute("viewBox", "0 0 " + width + " " + height);
+  svg.setAttribute("height", height);
+  svg.innerHTML = "";
+  addHatch(svg, "hatch");
+
+  const bottom = TOP + s.threads.length * ROW;
+  drawAxis(svg, s.total, TOP, bottom, xOf);
+  s.threads.forEach(function (thread, i) {
+    drawLane(svg, thread, i, TOP + i * ROW, width, xOf, "hatch");
+  });
+
+  make("rect", { id: "shade", x: LEFT, y: TOP, width: 0, height: s.threads.length * ROW, fill: color("paper"), opacity: document.documentElement.dataset.theme === "dark" ? 0.35 : 0.25 }, svg);
+  make("line", { id: "playhead", x1: LEFT, x2: LEFT, y1: TOP - 2, y2: bottom + 4, stroke: color("ink"), "stroke-width": 1.5 }, svg);
+}
+
+function stateAt(thread, t) {
+  const segs = thread.segs;
+  if (thread.sleep && t >= thread.sleep[0] && t < thread.sleep[1]) {
+    return "BLOCKED";
+  }
+  for (const seg of segs) {
+    if (t >= seg[0] && t <= seg[1]) {
+      return "RUNNING";
+    }
+  }
+  if (segs.length && t > segs[segs.length - 1][1]) {
+    return "FINISHED";
+  }
+  return "READY";
+}
+
+function lastRun(thread, t) {
+  let last = -1;
+  for (const seg of thread.segs) {
+    if (seg[1] <= t) {
+      last = seg[1];
+    }
+  }
+  return last;
+}
+
+function runTime(thread, upTo) {
+  let total = 0;
+  for (const seg of thread.segs) {
+    if (seg[0] < upTo) {
+      total += Math.min(seg[1], upTo) - seg[0];
+    }
+  }
+  return total;
+}
+
+function buildEvents() {
+  events = [];
+  scenario().threads.forEach(function (thread) {
+    thread.segs.forEach(function (seg) {
+      events.push({ t: seg[0], who: thread.name, kind: "run", text: thread.name + " is running" });
+    });
+    if (thread.sleep) {
+      events.push({ t: thread.sleep[0], who: thread.name, kind: "sleep", text: thread.name + " goes to sleep" });
+      events.push({ t: thread.sleep[1], who: thread.name, kind: "wake", text: thread.name + " wakes up" });
+    }
+    if (thread.segs.length) {
+      events.push({ t: thread.segs[thread.segs.length - 1][1], who: thread.name, kind: "end", text: thread.name + " finished" });
+    }
+  });
+  events.sort(function (a, b) {
+    return a.t - b.t;
+  });
+}
+
+function buildStops() {
+  stops = [0];
+  events.forEach(function (e) {
+    const last = stops.length - 1;
+    if (last > 0 && e.t - stops[last] < 0.6) {
+      stops[last] = e.t;
+    } else if (e.t > 0.6) {
+      stops.push(e.t);
+    }
+  });
+  if (stops.length === 1 || scenario().total - stops[stops.length - 1] > 0.6) {
+    stops.push(scenario().total);
+  } else {
+    stops[stops.length - 1] = scenario().total;
+  }
+}
+
+function isKeyStop(k) {
+  if (k < 7 || k > stops.length - 4) {
+    return true;
+  }
+  return events.some(function (e) {
+    if (e.kind === "run") {
+      return false;
+    }
+    return e.t > stops[k - 2] - 0.6 && e.t < stops[k + 2] + 0.6;
+  });
+}
+
+function buildPlan() {
+  plan = [];
+  let k = 0;
+  while (k < stops.length - 1) {
+    let end = k;
+    while (end < stops.length - 1 && !isKeyStop(end)) {
+      end++;
+    }
+    if (end - k >= 4) {
+      plan.push({ from: stops[k], to: stops[end], ms: SKIP_MS, skip: true, count: end - k });
+      k = end;
+    } else {
+      const long = stops[k + 1] - stops[k] > 100;
+      plan.push({ from: stops[k], to: stops[k + 1], ms: long ? LONG_MS : STEP_MS, skip: false, count: 1 });
+      k++;
+    }
+  }
+}
+
+function partAt(t) {
+  return plan.find(function (part) {
+    return t < part.to - 0.0005;
+  }) || plan[plan.length - 1];
+}
+
+function narrate(part, asleep) {
+  if (playing && part.skip) {
+    return "Fast-forwarding through " + part.count + " more turns like these.";
+  }
+  const past = events.filter(function (e) {
+    return e.t <= playhead + 0.001;
+  });
+  if (!past.length) {
+    return "Starting.";
+  }
+  const t = past[past.length - 1].t;
+  const now = past.filter(function (e) {
+    return t - e.t < 0.6;
+  });
+  let line = now.map(function (e) {
+    return e.text;
+  }).join(". ") + ".";
+  if (scenario().mode === "preemptive" && now.length === 1 && now[0].kind === "run") {
+    const before = past.slice(0, -1).reverse().find(function (e) {
+      return e.kind === "run";
+    });
+    if (before && before.who !== now[0].who) {
+      line = "Time is up for " + before.who + ". Now " + now[0].who + " runs.";
+    }
+  }
+  if (asleep) {
+    line += " Nothing else can run.";
+  }
+  return line;
+}
+
+function arrowFor(from, to) {
+  if (to === "FINISHED") {
+    return "exit";
+  }
+  if (from === "BLOCKED") {
+    return "wake";
+  }
+  if (to === "BLOCKED") {
+    return "block";
+  }
+  if (from === "READY" && to === "RUNNING") {
+    return "dispatch";
+  }
+  if (from === "RUNNING" && to === "READY") {
+    return "preempt";
+  }
+  return null;
+}
+
+function place(token, x, y) {
+  token.style.left = x + "px";
+  token.style.top = y + "px";
+}
+
+function placeRow(list, box) {
+  list.forEach(function (i, k) {
+    place(document.getElementById("tok" + i), box.x + 14 + k * (TOKEN_W + 12), box.y + 36 + 4);
+  });
+}
+
+function showQuantum(running, asleep) {
+  const box = document.getElementById("quantum");
+  const s = scenario();
+  if (isPthreads() || asleep || running.length !== 1) {
+    box.style.visibility = "hidden";
+    return;
+  }
+  box.style.visibility = "visible";
+  const bar = box.querySelector(".track");
+  if (s.mode !== "preemptive") {
+    bar.style.display = "none";
+    document.getElementById("qText").textContent = "No timer: runs until done";
+    return;
+  }
+  bar.style.display = "block";
+  const seg = s.threads[running[0]].segs.find(function (g) {
+    return playhead >= g[0] && playhead <= g[1];
+  });
+  const used = Math.min(s.quantum, playhead - seg[0]);
+  bar.firstChild.style.width = (100 * used) / s.quantum + "%";
+  document.getElementById("qText").textContent = "quantum " + used.toFixed(1) + " / " + s.quantum + " ms";
+}
+
+function showTag(id, text, box, k) {
+  const tag = document.getElementById(id);
+  tag.style.display = text ? "block" : "none";
+  tag.textContent = text;
+  tag.style.left = box.x + 14 + k * (TOKEN_W + 12) + "px";
+  tag.style.top = box.y + 40 + TOKEN_H + 6 + "px";
+}
+
+function setMotion() {
+  stage.style.setProperty("--move", Math.round(600 / speed) + "ms");
+}
+
+function jump(direction) {
+  setPlaying(false);
+  let target = 0;
+  if (direction > 0) {
+    target = stops.find(function (t) {
+      return t > playhead + 0.01;
+    });
+    target = target === undefined ? scenario().total : target;
+  } else {
+    stops.forEach(function (t) {
+      if (t < playhead - 0.01) {
+        target = t;
+      }
+    });
+  }
+  playhead = Math.min(scenario().total, target + 0.001);
+  update();
+}
+
+function update() {
+  const s = scenario();
+  const x = xOf(playhead);
+  document.getElementById("playhead").setAttribute("x1", x);
+  document.getElementById("playhead").setAttribute("x2", x);
+  const shade = document.getElementById("shade");
+  shade.setAttribute("x", x);
+  shade.setAttribute("width", Math.max(0, width - 8 - x));
+
+  const now = performance.now();
+  const part = partAt(playhead);
+  const skipping = playing && part.skip;
+  stage.classList.toggle("skipping", skipping);
+  const groups = { READY: [], RUNNING: [], BLOCKED: [], FINISHED: [] };
+  const states = s.threads.map(function (thread, i) {
+    const state = stateAt(thread, playhead);
+    groups[state].push(i);
+    if (!skipping && previous[i] && previous[i] !== state) {
+      const name = arrowFor(previous[i], state);
+      if (name) {
+        hot[name] = now;
+      }
+    }
+    const all = runTime(thread, Infinity);
+    const token = document.getElementById("tok" + i);
+    token.querySelector(".bar span").style.width = (all ? (100 * runTime(thread, playhead)) / all : 0) + "%";
+    token.classList.toggle("finished", state === "FINISHED");
+    return state;
+  });
+  previous = states;
+  document.getElementById("rTime").textContent = playhead.toFixed(1) + " / " + s.total.toFixed(0) + " ms";
+  document.querySelectorAll(".cpuRow").forEach(function (row, i) {
+    const done = runTime(s.threads[i], playhead);
+    const all = runTime(s.threads[i], Infinity);
+    row.querySelector(".track span").style.width = (all ? (100 * done) / all : 0) + "%";
+    row.querySelector(".ms").textContent = done.toFixed(1) + " ms";
+  });
+  const asleep = !isPthreads() && groups.BLOCKED.length > 0;
+  document.getElementById("now").textContent = narrate(part, asleep && !skipping);
+  updateTape();
+  updateStack();
+  if (skipping) {
+    return;
+  }
+
+  groups.READY.sort(function (a, b) {
+    return lastRun(s.threads[a], playhead) - lastRun(s.threads[b], playhead) || a - b;
+  });
+  placeRow(groups.READY, boxes.ready);
+  placeRow(groups.BLOCKED, boxes.blocked);
+  placeRow(groups.FINISHED, { x: boxes.finished.x, y: boxes.finished.y - 8 });
+  const cpuSlots = slots();
+  groups.RUNNING.forEach(function (i, k) {
+    const slot = cpuSlots[isPthreads() ? i : k] || cpuSlots[0];
+    place(document.getElementById("tok" + i), slot.x + 4, slot.y + 4);
+  });
+
+  showQuantum(groups.RUNNING, asleep);
+  showTag("nextTag", !isPthreads() && groups.READY.length > 0 ? "next" : "", boxes.ready, 0);
+  const sleeper = s.threads.findIndex(function (thread, i) {
+    return states[i] === "BLOCKED";
+  });
+  showTag("wakeTag", sleeper >= 0 ? "wakes in " + (s.threads[sleeper].sleep[1] - playhead).toFixed(0) + " ms" : "", boxes.blocked, 0);
+  document.getElementById("cpuNote").style.display = asleep ? "block" : "none";
+  document.querySelectorAll(".slot").forEach(function (el) {
+    el.style.visibility = asleep ? "hidden" : "visible";
+  });
+  ["dispatch", "preempt", "block", "wake", "exit"].forEach(function (name) {
+    const on = hot[name] !== undefined && now - hot[name] < 900 / speed;
+    const path = document.getElementById("a-" + name);
+    path.classList.toggle("hot", on);
+    path.setAttribute("marker-end", on ? "url(#hotHead)" : "url(#head)");
+    document.getElementById("l-" + name).classList.toggle("hot", on);
+  });
+
+}
+
+function overlap(thread, from, to) {
+  return thread.segs.reduce(function (sum, seg) {
+    return sum + Math.max(0, Math.min(seg[1], to) - Math.max(seg[0], from));
+  }, 0);
+}
+
+function unitTimes(spans, unit) {
+  const times = [];
+  let have = 0;
+  spans.forEach(function (span) {
+    let from = span[0];
+    while (have + span[1] - from >= unit) {
+      from += unit - have;
+      have = 0;
+      times.push(from);
+    }
+    have += span[1] - from;
+  });
+  return times;
+}
+
+function quietSpans() {
+  const all = [];
+  scenario().threads.forEach(function (thread) {
+    all.push.apply(all, thread.segs);
+  });
+  all.sort(function (a, b) {
+    return a[0] - b[0];
+  });
+  const gaps = [];
+  let busyUntil = 0;
+  all.forEach(function (seg) {
+    if (seg[0] - busyUntil > 1.5) {
+      gaps.push([busyUntil, seg[0]]);
+    }
+    busyUntil = Math.max(busyUntil, seg[1]);
+  });
+  return gaps;
+}
+
+function length(spans) {
+  return spans.reduce(function (sum, span) {
+    return sum + span[1] - span[0];
+  }, 0);
+}
+
+function showTip(cell, title, detail) {
+  const tip = document.getElementById("tip");
+  tip.querySelector("b").textContent = title;
+  tip.querySelector("span").textContent = detail;
+  const band = tip.parentElement.getBoundingClientRect();
+  const box = cell.getBoundingClientRect();
+  const left = box.left - band.left + box.width / 2 - tip.offsetWidth / 2;
+  tip.style.left = Math.max(8, Math.min(left, band.width - tip.offsetWidth - 8)) + "px";
+  const above = box.top - band.top - tip.offsetHeight - 12;
+  tip.style.top = (above < 4 ? box.bottom - band.top + 12 : above) + "px";
+  tip.classList.add("show");
+}
+
+function hideTip() {
+  document.getElementById("tip").classList.remove("show");
+}
+
+function drawTape() {
+  const s = scenario();
+  const quiet = quietSpans();
+  let used = length(quiet);
+  s.threads.forEach(function (thread) {
+    used += length(thread.segs);
+  });
+  const unit = used / (COLS * ROWS);
+  const squares = [];
+  s.threads.forEach(function (thread, i) {
+    unitTimes(thread.segs, unit).forEach(function (t) {
+      squares.push({ t: t, fill: "var(--t" + (i + 1) + ")", who: thread.name + " running", what: " ms of work" });
+    });
+  });
+  unitTimes(quiet, unit).forEach(function (t) {
+    squares.push({ t: t, fill: "var(--idle)", who: "Nothing running", what: " ms of waiting" });
+  });
+  squares.sort(function (a, b) {
+    return a.t - b.t;
+  });
+
+  const tape = document.getElementById("tape");
+  tape.innerHTML = "";
+  hideTip();
+  cells = [];
+  for (let k = 0; k < COLS * ROWS; k++) {
+    const row = ROWS - 1 - Math.floor(k / COLS);
+    const cell = document.createElement("i");
+    cell.style.gridRow = row + 1;
+    cell.style.gridColumn = (k % COLS) + 1;
+    tape.appendChild(cell);
+    const square = squares[k];
+    if (square) {
+      const block = document.createElement("b");
+      block.style.background = square.fill;
+      cell.style.setProperty("--c", square.fill);
+      cell.appendChild(block);
+      cell.addEventListener("mouseenter", function () {
+        if (cell.classList.contains("on")) {
+          showTip(cell, square.who, unit.toFixed(1) + square.what + ", at " + square.t.toFixed(0) + " ms");
+        }
+      });
+      cell.addEventListener("mouseleave", hideTip);
+      cell.addEventListener("click", function () {
+        setPlaying(false);
+        playhead = square.t;
+        update();
+      });
+      cells.push({ el: cell, end: square.t, on: false });
+    }
+  }
+  document.getElementById("tapeKey").textContent =
+    "Each square at the top is " + unit.toFixed(1) + " ms of one run. Its shade shows which thread was working, and grey means none was. Point at a square to see.";
+}
+
+function updateTape() {
+  let added = 0;
+  cells.forEach(function (cell) {
+    const on = cell.end <= playhead + 0.001;
+    if (on !== cell.on) {
+      if (on) {
+        cell.el.firstChild.style.animationDelay = Math.min(added * 4, 700) + "ms";
+        added++;
+      }
+      cell.on = on;
+      cell.el.classList.toggle("on", on);
+    }
+  });
+}
+
+function cellGlyph(colors) {
+  return '<div class="cells">' + colors.map(function (c, k) {
+    if (!c) {
+      return "<i></i>";
+    }
+    return '<i class="lit" style="--c: ' + c + "; transition-delay: " + (k % 10) * 35 + 'ms"></i>';
+  }).join("") + "</div>";
+}
+
+function windowGlyph(from, to, sleeper) {
+  const colors = [];
+  const step = (to - from) / 10;
+  scenario().threads.forEach(function (thread, i) {
+    for (let k = 0; k < 10; k++) {
+      const ran = overlap(thread, from + k * step, from + (k + 1) * step) > step * 0.3;
+      if (i === sleeper) {
+        colors.push(color("bad"));
+      } else {
+        colors.push(ran ? color("t" + (i + 1)) : "");
+      }
+    }
+  });
+  return cellGlyph(colors);
+}
+
+function shareGlyph(part, name) {
+  const filled = Math.round(part * 30);
+  const colors = [];
+  for (let k = 0; k < 30; k++) {
+    colors.push((k % 10) * 3 + Math.floor(k / 10) < filled ? color(name) : "");
+  }
+  return cellGlyph(colors);
+}
+
+function barGlyph() {
+  const longest = Math.max.apply(null, TRACE.scenarios.map(function (s) {
+    return s.total;
+  }));
+  return '<div class="bars">' + TRACE.scenarios.map(function (s, i) {
+    const height = (34 * s.total) / longest;
+    return '<i class="' + (i === current ? "now" : "") + '" style="height: ' + height + 'px"></i>';
+  }).join("") + "</div>";
+}
+
+function buildCards() {
+  const s = scenario();
+  const list = [];
+  if (s.mode === "preemptive") {
+    const first = s.threads[0].segs[0];
+    list.push({
+      t: first[1],
+      glyph: windowGlyph(0, 3 * s.quantum, -1),
+      title: "First timer interrupt",
+      sub: s.threads[0].name + " had run for " + (first[1] - first[0]).toFixed(1) + " ms"
+    });
+  }
+  s.threads.forEach(function (thread, i) {
+    if (thread.sleep) {
+      const from = thread.sleep[0];
+      const to = thread.sleep[1];
+      const others = s.threads.reduce(function (sum, other) {
+        return other === thread ? sum : sum + overlap(other, from, to);
+      }, 0);
+      const stopped = others < 1;
+      list.push({
+        t: stopped ? from + 0.001 : to,
+        glyph: windowGlyph(from, to, i),
+        title: stopped ? "Everything stopped" : "The others kept running",
+        sub: stopped
+          ? (to - from).toFixed(0) + " ms with nothing running"
+          : others.toFixed(0) + " ms of work meanwhile",
+        action: stopped ? "Try pthreads" : "Try uthreads",
+        target: stopped ? "block-p" : "block-u"
+      });
+    }
+    const end = thread.segs[thread.segs.length - 1][1];
+    const ran = runTime(thread, Infinity);
+    list.push({
+      t: end,
+      glyph: shareGlyph(ran / s.total, "t" + (i + 1)),
+      title: thread.name + " finished",
+      sub: "Ran for " + ran.toFixed(0) + " ms, done at " + end.toFixed(0) + " ms"
+    });
+  });
+  list.push({
+    t: s.total,
+    glyph: barGlyph(),
+    title: "All done in " + s.total.toFixed(0) + " ms",
+    sub: s.switches === null ? "The kernel did the switching" : s.switches + " thread switches"
+  });
+  list.sort(function (a, b) {
+    return a.t - b.t;
+  });
+
+  const stack = document.getElementById("stack");
+  stack.innerHTML = '<div class="note waiting"></div>';
+  cards = list.map(function (card) {
+    const el = document.createElement("div");
+    el.className = "note off";
+    el.innerHTML = '<div class="glyph">' + card.glyph + '</div><div class="words"><b>' + card.title + "</b><span>" + card.sub + "</span></div>";
+    if (card.action) {
+      const button = document.createElement("button");
+      button.textContent = card.action;
+      button.addEventListener("click", function (event) {
+        event.stopPropagation();
+        select(TRACE.scenarios.findIndex(function (other) {
+          return other.id === card.target;
+        }));
+      });
+      el.appendChild(button);
+    }
+    el.addEventListener("click", function (event) {
+      event.stopPropagation();
+      opened = !opened;
+      updateStack();
+    });
+    stack.appendChild(el);
+    return { t: card.t, el: el };
+  });
+}
+
+function updateStack() {
+  const due = cards.filter(function (card) {
+    return card.t <= playhead + 0.001;
+  });
+  due.reverse();
+  cards.forEach(function (card) {
+    const k = due.indexOf(card);
+    const el = card.el;
+    el.classList.toggle("off", k < 0);
+    el.classList.toggle("behind", k > 0 && !opened);
+    if (k < 0) {
+      el.style.transform = "";
+      el.style.opacity = "";
+      return;
+    }
+    el.style.zIndex = 50 - k;
+    el.style.transform = opened ? "translateY(" + k * 84 + "px)" : "translateY(" + -9 * Math.min(k, 2) + "px) scale(" + (1 - 0.05 * Math.min(k, 2)) + ")";
+    el.style.opacity = opened || k < 3 ? 1 : 0;
+  });
+}
+
+function itemMiddle(index) {
+  const item = document.getElementById("list").children[index];
+  return item.offsetTop + item.offsetHeight / 2;
+}
+
+function wave(y, size) {
+  const x = 2 + 9 * size;
+  return " L2," + (y - 20) + " C2," + (y - 10) + " " + x + "," + (y - 10) + " " + x + "," + y + " C" + x + "," + (y + 10) + " 2," + (y + 10) + " 2," + (y + 20);
+}
+
+function drawRail() {
+  const target = itemMiddle(current);
+  railAt = railAt === null ? target : railAt + (target - railAt) * 0.2;
+  hoverSize += (hoverTarget - hoverSize) * 0.2;
+  const height = document.getElementById("list").offsetHeight;
+  const hover = Math.abs(hoverAt - railAt) >= 40 && hoverSize > 0.02;
+  let base = "M2,0";
+  if (hover && hoverAt < railAt) {
+    base += wave(hoverAt, hoverSize);
+  }
+  base += " L2," + Math.max(0, railAt - 20) + " M2," + (railAt + 20);
+  if (hover && hoverAt > railAt) {
+    base += wave(hoverAt, hoverSize);
+  }
+  base += " L2," + Math.max(height, railAt + 20);
+  document.getElementById("railBase").setAttribute("d", base);
+  document.getElementById("railActive").setAttribute("d", "M2," + (railAt - 20) + wave(railAt, 1));
+  railBusy = Math.abs(target - railAt) > 0.3 || Math.abs(hoverTarget - hoverSize) > 0.02;
+  if (railBusy) {
+    requestAnimationFrame(drawRail);
+  }
+}
+
+function moveRail() {
+  if (!railBusy) {
+    railBusy = true;
+    requestAnimationFrame(drawRail);
+  }
+}
+
+function fit() {
+  const view = document.getElementById("view");
+  view.style.zoom = 1;
+  if (window.innerWidth > 800) {
+    view.style.zoom = Math.max(0.7, Math.min(1, window.innerHeight / (view.offsetHeight + 4)));
+  }
+}
+
+function redraw() {
+  drawStage();
+  drawTimeline();
+  previous = [];
+  drawTape();
+  buildCards();
+  drawCompare();
+  update();
+  moveRail();
+}
+
+function select(index) {
+  current = (index + TRACE.scenarios.length) % TRACE.scenarios.length;
+  const s = scenario();
+  history.replaceState(null, "", "#" + s.id);
+  document.querySelectorAll("#list button").forEach(function (button, i) {
+    button.classList.toggle("active", i === current);
+  });
+  document.querySelectorAll("#results tr").forEach(function (row, i) {
+    row.classList.toggle("active", i === current);
+  });
+  document.getElementById("title").textContent = s.title;
+  document.getElementById("note").textContent = s.note;
+  document.getElementById("rSwitch").textContent = s.switches === null ? "by the kernel" : s.switches;
+  playhead = 0;
+  hot = {};
+  opened = false;
+  const show = document.getElementById("show");
+  show.classList.remove("in");
+  void show.offsetWidth;
+  show.classList.add("in");
+  setMotion();
+  buildEvents();
+  buildStops();
+  buildPlan();
+  redraw();
+  setPlaying(true);
+}
+
+function setPlaying(on) {
+  clearTimeout(nextTimer);
+  cancelAnimationFrame(frame);
+  playing = on;
+  playButton.textContent = on ? "Pause" : "Play";
+  lastFrame = performance.now();
+  if (on) {
+    frame = requestAnimationFrame(tick);
+  }
+}
+
+function tick(time) {
+  if (!playing) {
+    return;
+  }
+  const part = partAt(playhead);
+  const moved = Math.max(0, time - lastFrame) * speed * (part.to - part.from) / part.ms;
+  playhead = playhead + moved >= part.to - 0.0005 ? part.to + 0.001 : playhead + moved;
+  lastFrame = time;
+  if (playhead >= scenario().total) {
+    playhead = scenario().total;
+    update();
+    setPlaying(false);
+    if (autoAll && current < TRACE.scenarios.length - 1) {
+      nextTimer = setTimeout(function () {
+        select(current + 1);
+      }, 4000);
+    }
+    return;
+  }
+  update();
+  frame = requestAnimationFrame(tick);
+}
+
+function scrub(event) {
+  const box = svg.getBoundingClientRect();
+  const x = ((event.clientX - box.left) / box.width) * width;
+  const t = ((x - LEFT) / (width - LEFT - 8)) * scenario().total;
+  playhead = Math.min(scenario().total, Math.max(0, t));
+  update();
+}
+
+function start() {
+  if (typeof TRACE === "undefined") {
+    document.getElementById("app").innerHTML = '<p class="missing">trace.js was not found. Run ./visual in the project folder first.</p>';
+    return;
+  }
+  document.getElementById("source").textContent = "Recorded on " + new Date(TRACE.made.slice(0, 10)).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) + " on a computer with " + TRACE.cores + " CPU cores.";
+
+  const list = document.getElementById("list");
+  TRACE.scenarios.forEach(function (s, i) {
+    const button = document.createElement("button");
+    button.textContent = shortName(s);
+    button.title = s.title;
+    button.addEventListener("click", function () {
+      select(i);
+    });
+    button.addEventListener("mouseenter", function () {
+      hoverAt = itemMiddle(i);
+      hoverTarget = i === current ? 0 : 1;
+      moveRail();
+    });
+    button.addEventListener("mouseleave", function () {
+      hoverTarget = 0;
+      moveRail();
+    });
+    list.appendChild(button);
+  });
+
+  buildResults();
+
+  const speeds = document.getElementById("speeds");
+  SPEEDS.forEach(function (value) {
+    const button = document.createElement("button");
+    button.textContent = value + "x";
+    button.classList.toggle("on", value === speed);
+    button.addEventListener("click", function () {
+      speed = value;
+      setMotion();
+      speeds.querySelectorAll("button").forEach(function (b) {
+        b.classList.toggle("on", b === button);
+      });
+    });
+    speeds.appendChild(button);
+  });
+
+  playButton.addEventListener("click", function () {
+    if (!playing && playhead >= scenario().total) {
+      playhead = 0;
+    }
+    setPlaying(!playing);
+  });
+
+  const auto = document.getElementById("auto");
+  auto.addEventListener("click", function () {
+    autoAll = !autoAll;
+    auto.textContent = autoAll ? "Autoplay: on" : "Autoplay: off";
+    if (!autoAll) {
+      clearTimeout(nextTimer);
+    }
+  });
+  document.addEventListener("click", function () {
+    if (opened) {
+      opened = false;
+      updateStack();
+    }
+  });
+
+  document.getElementById("prev").addEventListener("click", function () {
+    jump(-1);
+  });
+  document.getElementById("next").addEventListener("click", function () {
+    jump(1);
+  });
+
+  let dragging = false;
+  svg.addEventListener("pointerdown", function (event) {
+    dragging = true;
+    setPlaying(false);
+    svg.setPointerCapture(event.pointerId);
+    scrub(event);
+  });
+  svg.addEventListener("pointermove", function (event) {
+    if (dragging) {
+      scrub(event);
+    }
+  });
+  svg.addEventListener("pointerup", function () {
+    dragging = false;
+  });
+
+  document.addEventListener("keydown", function (event) {
+    if (event.code === "Space") {
+      event.preventDefault();
+      playButton.click();
+    } else if (event.key === ".") {
+      jump(1);
+    } else if (event.key === ",") {
+      jump(-1);
+    } else if (event.key === "ArrowRight") {
+      event.preventDefault();
+      select(current + 1);
+    } else if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      select(current - 1);
+    }
+  });
+
+  document.querySelectorAll(".go").forEach(function (button) {
+    if (!button.textContent) {
+      button.textContent = "Watch " + TRACE.scenarios[runIndex(button.dataset.run)].quantum + " ms turns";
+    }
+    button.addEventListener("click", function () {
+      watch(runIndex(button.dataset.run));
+    });
+  });
+
+  const root = document.documentElement;
+  function setTheme(name) {
+    root.dataset.theme = name;
+    document.getElementById("light").classList.toggle("on", name === "light");
+    document.getElementById("dark").classList.toggle("on", name === "dark");
+  }
+  ["light", "dark"].forEach(function (name) {
+    document.getElementById(name).addEventListener("click", function () {
+      setTheme(name);
+      const at = playhead;
+      redraw();
+      playhead = at;
+      update();
+    });
+  });
+  setTheme("light");
+
+  const watcher = new IntersectionObserver(function (entries) {
+    if (entries[0].isIntersecting) {
+      watcher.disconnect();
+      select(current);
+    }
+  }, { threshold: 0.7 });
+  watcher.observe(stage);
+
+  window.addEventListener("resize", function () {
+    fit();
+    redraw();
+  });
+
+  const wanted = TRACE.scenarios.findIndex(function (s) {
+    return "#" + s.id === location.hash;
+  });
+  select(Math.max(0, wanted));
+  fit();
+  redraw();
+}
+
+start();
+</script>
+</body>
+</html>
