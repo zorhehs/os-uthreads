@@ -1,0 +1,529 @@
+\documentclass[conference,a4paper]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage[T1]{fontenc}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{microtype}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{patterns,positioning,arrows.meta}
+\usepackage{cite}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\definecolor{thread1}{HTML}{DC4331}
+\definecolor{thread2}{HTML}{EA7A76}
+\definecolor{thread3}{HTML}{F5BCC3}
+\lstset{language=C, basicstyle=\ttfamily\scriptsize, columns=fullflexible, keepspaces=true, breaklines=true, showstringspaces=false,
+        frame=single, framerule=0.3pt, rulecolor=\color{black!40}, xleftmargin=2pt, xrightmargin=2pt,
+        aboveskip=4pt, belowskip=4pt}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\emergencystretch=1.5em
+\input{figures/numbers}
+\makeatletter
+\newcommand{\rowsfrom}[1]{\@@input #1 }
+\makeatother
+
+\begin{document}
+
+\title{uthread: Design and Evaluation of a Many-to-One User-Level Thread Library on Linux}
+
+\author{\IEEEauthorblockN{Sehrosh Riaz (CMS ID 502741) \quad Aliyan Zulfiqar (CMS ID 479753)}
+\IEEEauthorblockA{CS-333 Operating Systems, Semester Project\\
+Department of Computer Science, NBC\\
+Instructor: Dr.\ Sana \quad Lab Instructor: Mr.\ Muhammad Ahmed\\
+Repository: \url{https://github.com/zorhehs/os-uthreads}}}
+
+\maketitle
+
+\begin{abstract}
+Threads are usually created and scheduled by the operating system kernel. We present \emph{uthread}, a small library
+in C that instead creates, schedules and switches threads entirely inside one kernel thread (the many-to-one model).
+It saves and restores contexts with the \code{ucontext} functions, schedules round-robin, preempts running threads
+with a virtual interval timer and \code{SIGVTALRM}, and adds a simple mutex. Five test programs with 36 checks pass.
+Compared with POSIX threads on an 8-core ARM64 Linux system, creating and joining a uthread was 7.5 to 14.5 times
+cheaper, but a CPU-bound job gained no real speedup from more uthreads (at most 1.18 times, against 3.19 times for
+four pthreads), and one \code{sleep} call stopped every uthread. Contrary to the usual expectation, a
+\code{uthread\_yield} cost 1.6 times as much as \code{sched\_yield}, which we trace to the system calls made on each
+switch. A visualiser records real scheduler runs and shows them in a terminal and in a web page; in one recording,
+preemption reduced the mean response time from \RespCoop\,ms to \RespTen\,ms while raising the mean turnaround time
+from \TurnCoop\,ms to \TurnTen\,ms.
+\end{abstract}
+
+\begin{IEEEkeywords}
+user-level threads, many-to-one model, context switching, preemptive scheduling, round-robin, signals, race condition
+\end{IEEEkeywords}
+
+\section{Introduction}
+A thread is a unit of execution that shares the address space of its process~\cite{silberschatz}. Linux programs
+normally use POSIX threads, each backed by a thread that the kernel schedules~\cite{nptl}. A thread library can also
+keep its threads entirely in user space: the kernel sees a single thread, and ordinary code in the process decides
+which user thread runs. This makes thread operations cheap in principle, but the kernel cannot help with anything it
+cannot see.
+
+The aim of this project was to build such a library and to measure, rather than assume, both sides of that trade. The
+objectives were to (i) implement creation, voluntary yield, exit and join; (ii) add timer-based preemption that can be
+switched off; (iii) protect the library's own data against that preemption; (iv) test normal and edge behaviour;
+(v) compare the result with POSIX threads on creation cost, switch cost and CPU-bound work; and (vi) make the
+scheduler's behaviour visible.
+
+The results of the work are a library of 243 lines in two files; a mutex extension with a test that shows a race
+condition and its removal; a comparison whose every number is produced by programs in the repository; an explanation
+of an unexpected switch cost; and a visualiser that replays recorded runs.
+
+\section{Background}
+\textbf{Thread models.} The textbook classification maps user threads to kernel threads many-to-one, one-to-one or
+many-to-many~\cite{silberschatz}. In the many-to-one model, thread management is done by a library without kernel
+involvement, so a blocking system call by one thread blocks the process, and threads cannot run in parallel on
+several cores. Linux's native thread library is one-to-one~\cite{nptl}.
+
+\textbf{Contexts.} A thread's context is what the processor needs to continue it: registers, program counter and
+stack pointer. The functions \code{getcontext}, \code{makecontext} and \code{swapcontext} capture a context, prepare
+one that starts a given function on a given stack, and switch between two of them~\cite{getcontext,makecontext}.
+They were removed from the POSIX standard in 2008 but remain available in the GNU C library.
+
+\textbf{Signals and timers.} A virtual interval timer, set with \code{setitimer} and \code{ITIMER\_VIRTUAL}, counts the CPU time used by the process in
+user mode and sends \code{SIGVTALRM} each time an interval expires~\cite{setitimer}. A signal can be blocked with
+\code{sigprocmask} and is then delivered after it is unblocked~\cite{sigprocmask}. Only functions listed as
+async-signal-safe may be used without care around signal handlers~\cite{signalsafety}.
+
+\textbf{Scheduling measures.} We use two standard measures~\cite{silberschatz}: \emph{response time}, from the
+creation of a thread until it first runs, and \emph{turnaround time}, from creation until it finishes. Round-robin
+scheduling gives each ready thread a time slice (quantum) in turn.
+
+\section{Related Work}
+Anderson \emph{et al.}~\cite{anderson} showed that user-level threads perform well but integrate poorly with the
+kernel, and proposed scheduler activations, in which the kernel informs the user-level scheduler about blocking and
+processor changes. Engelschall~\cite{engelschall} describes how a portable user-space thread library can create
+contexts with signal stacks where no context functions exist. Capriccio~\cite{capriccio} is a user-level package built
+to support very large numbers of threads in Internet servers. Today the idea survives in language runtimes such as
+Go, whose goroutines are multiplexed onto several kernel threads~\cite{effectivego}, which is the many-to-many model.
+Our library is deliberately the simplest point in this space: one kernel thread, no kernel support beyond a timer
+signal, and code short enough to be explained line by line.
+
+\section{Design}
+Fig.~\ref{fig:model} shows the structure. Application code calls the library, which owns a fixed table of thread
+control blocks (TCBs). The kernel schedules the process as a single thread.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\scriptsize, box/.style={draw, rounded corners=2pt, minimum height=0.62cm, align=center},
+                    arr/.style={-{Stealth[length=2mm]}}]
+\node[box, minimum width=1.5cm, fill=thread1!85, text=white] (a) {uthread 1};
+\node[box, minimum width=1.5cm, fill=thread2!85, right=0.35cm of a] (b) {uthread 2};
+\node[box, minimum width=1.5cm, fill=thread3, right=0.35cm of b] (c) {uthread $n$};
+\node[box, minimum width=5.8cm, below=0.5cm of b] (lib) {uthread library: TCB table, round-robin scheduler,\\timer handler, mutex};
+\node[box, minimum width=5.8cm, below=0.8cm of lib] (k) {one kernel thread, scheduled by the Linux kernel};
+\node[box, minimum width=5.8cm, below=0.55cm of k] (cpu) {CPU core};
+\draw[arr] (a) -- (a |- lib.north);
+\draw[arr] (b) -- (lib);
+\draw[arr] (c) -- (c |- lib.north);
+\draw[arr] (lib) -- (k);
+\draw[arr] (k) -- (cpu);
+\draw[dashed] ([xshift=-0.35cm, yshift=-0.4cm]lib.south west) -- ([xshift=0.35cm, yshift=-0.4cm]lib.south east);
+\node[anchor=south west] at ([yshift=-0.4cm]lib.south west) {user space};
+\node[anchor=north west] at ([yshift=-0.4cm]lib.south west) {kernel};
+\end{tikzpicture}
+\caption{The many-to-one model as implemented.}
+\label{fig:model}
+\end{figure}
+
+\subsection{Interface}
+Table~\ref{tab:api} lists the interface. Thread functions take one pointer argument and return nothing.
+
+\begin{table}[t]
+\caption{Library interface}
+\label{tab:api}
+\centering
+\footnotesize
+\begin{tabular}{@{}L{3.9cm}L{4.0cm}@{}}
+\toprule
+Function & Behaviour \\
+\midrule
+\code{uthread\_init(p, q)} & Set up; \code{p} turns preemption on, \code{q} is the quantum in ms (10 if not positive) \\
+\code{uthread\_create(fn, arg)} & New ready thread; returns its id, or $-1$ if no slot or memory \\
+\code{uthread\_yield()} & Give up the processor voluntarily \\
+\code{uthread\_exit()} & End the calling thread \\
+\code{uthread\_join(tid)} & Wait for a thread to end; $-1$ for a bad id \\
+\code{uthread\_self()} & Id of the caller \\
+\code{uthread\_switches()} & Number of context switches so far \\
+\code{uthread\_mutex\_lock(m)} & Take a lock stored in an \code{int} \\
+\code{uthread\_mutex\_unlock(m)} & Release it \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Thread Control Block and States}
+Each TCB holds the thread id, the saved \code{ucontext\_t}, a pointer to a 64\,KB stack allocated with
+\code{malloc}, the state, the id of the thread being joined, and the start function with its argument. The table has
+64 slots; slot~0 is the main program, so at most 63 further threads can exist at once. Fig.~\ref{fig:states} shows the
+states a slot passes through.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\scriptsize, st/.style={draw, rounded corners=2pt, minimum width=1.55cm, minimum height=0.55cm},
+                    arr/.style={-{Stealth[length=2mm]}}]
+\node[st] (free) at (0,1.5) {FREE};
+\node[st] (ready) at (2.9,1.5) {READY};
+\node[st] (run) at (5.8,1.5) {RUNNING};
+\node[st] (wait) at (2.9,0) {WAITING};
+\node[st] (fin) at (5.8,0) {FINISHED};
+\draw[arr] (free) -- node[above] {create} (ready);
+\draw[arr] ([yshift=0.1cm]ready.east) -- node[above] {picked} ([yshift=0.1cm]run.west);
+\draw[arr] ([yshift=-0.1cm]run.west) -- node[below] {yield, timer} ([yshift=-0.1cm]ready.east);
+\draw[arr] (run) -- node[pos=0.78, above, sloped] {join} (wait);
+\draw[arr] (wait) -- node[left] {target exits} (ready);
+\draw[arr] (run) -- node[right] {exit} (fin);
+\draw[arr] (fin.south) -- ++(0,-0.4) -| node[pos=0.25, below] {joined} (free.south);
+\end{tikzpicture}
+\caption{States of a thread slot.}
+\label{fig:states}
+\end{figure}
+
+\subsection{Scheduling and Context Switch}
+The scheduler walks the table once, starting after the running thread, and takes the first ready slot, which gives
+round-robin order without a separate queue. The cost is a scan of at most 64 entries. If nothing is ready the program
+ends: normally if the last thread has finished, otherwise with a deadlock message.
+
+\par\smallskip\noindent\begin{minipage}{\columnwidth}
+\begin{lstlisting}
+static void schedule(void)
+{
+    int prev = current;
+    int next = pick_next();
+
+    if (next == -1) {
+        if (table[prev].state == FINISHED)
+            exit(0);
+        fprintf(stderr, "uthread: deadlock, no thread is ready\n");
+        exit(1);
+    }
+    table[next].state = RUNNING;
+    if (next == prev)
+        return;
+    current = next;
+    switches++;
+    swapcontext(&table[prev].ctx, &table[next].ctx);
+}
+\end{lstlisting}
+\end{minipage}\par\smallskip
+
+\subsection{Preemption and Critical Sections}
+With preemption on, \code{uthread\_init} installs a handler for \code{SIGVTALRM} and starts the virtual timer. The
+handler marks the running thread ready and calls the scheduler, so a thread loses the processor without having asked.
+When it is picked again it returns from the handler and continues where it was interrupted.
+
+\par\smallskip\noindent\begin{minipage}{\columnwidth}
+\begin{lstlisting}
+static void on_tick(int sig)
+{
+    (void)sig;
+    table[current].state = READY;
+    schedule();
+}
+\end{lstlisting}
+\end{minipage}\par\smallskip
+
+A tick must not arrive while the thread table is half updated. Every library function that touches the table blocks
+\code{SIGVTALRM} first and unblocks it afterwards, which is the user-level equivalent of disabling interrupts. The
+scheduler is therefore always entered with the signal blocked; the kernel guarantees this inside the handler. A new
+thread begins in a wrapper function that unblocks the signal, calls the user's function and then calls
+\code{uthread\_exit}, so a function that simply returns still ends cleanly.
+
+\subsection{Termination and Memory}
+A thread cannot free the stack it is running on. \code{uthread\_exit} therefore only marks the thread finished, wakes
+any thread joining it and switches away. The joining thread, which runs on its own stack, frees the finished thread's
+stack and releases the slot for reuse.
+
+\subsection{Mutex}
+The mutex is an integer that is 0 when free. Testing and setting it happen with the timer signal blocked, so two
+threads can never both take it. A thread that finds it taken marks itself ready and yields, then tries again.
+
+\par\smallskip\noindent\begin{minipage}{\columnwidth}
+\begin{lstlisting}
+void uthread_mutex_lock(int *mutex)
+{
+    lock();
+    while (*mutex) {
+        table[current].state = READY;
+        schedule();
+    }
+    *mutex = 1;
+    unlock();
+}
+\end{lstlisting}
+\end{minipage}\par\smallskip
+
+\section{Visualiser}
+A separate program, \code{visual.c}, uses only the public interface. Three worker threads each perform 6000 short
+units of work and note the time after every unit, about every 50\,\textmu s, in arrays that belong to that thread
+alone. Consecutive notes less than 1.5\,ms apart are merged into one running segment, so a longer gap means that the
+thread was switched out. Recording needs no allocation or formatted output inside the workers, which keeps it safe
+under preemption. Six runs are recorded: cooperative; preemptive with two quanta (10 and 2\,ms by default, or values
+from 1 to 100\,ms given on the command line); a one-second \code{sleep} in one thread, once with uthreads and once
+with pthreads; and the same work with pthreads.
+
+The program draws each run in the terminal and writes the segments to a file that a web page reads. The page replays
+a run on a diagram of the ready queue, processor, blocked and finished states (Fig.~\ref{fig:vis}), compares the two
+blocking runs on one time scale, and tabulates response and turnaround times. All values shown are computed from the
+recorded segments; nothing is simulated.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.74\textwidth]{figures/visualizer.png}
+\caption{The web page during the blocking run with uthreads: one thread sleeps and the two ready threads cannot run.}
+\label{fig:vis}
+\end{figure*}
+
+\section{Evaluation}
+\subsection{Setup}
+Tests and benchmarks ran as a non-root user in an Ubuntu 24.04.5 container (Linux 6.12.76, \code{aarch64}, GCC
+13.3.0, 8 cores) on an Apple Silicon computer, compiled with \code{-Wall -Wextra -O2} without warnings. Benchmark
+values are means of five runs. The scheduling recording of Section~\ref{sec:sched} was made on the same computer on
+\RecDate\ and is a single run, so small differences in it should not be over-interpreted.
+
+\subsection{Functional Tests}
+Table~\ref{tab:tests} summarises the five test programs. Each prints a line per check and exits with a failure status
+if any check fails; all 36 checks passed.
+
+\begin{table}[t]
+\caption{Test programs and observed results}
+\label{tab:tests}
+\centering
+\footnotesize
+\begin{tabular}{@{}L{1.45cm}cL{5.4cm}@{}}
+\toprule
+Program & Checks & What was observed \\
+\midrule
+basic & 9 & Ids 1, 2, 3; run order 1\,2\,3 repeated three times; join waits for the target \\
+preempt & 6 & Busy threads that never yield interleave with preemption on (119 switches); with it off they run one after another (4 switches) \\
+edge & 17 & 63 of 65 creations succeed; bad and repeated joins return $-1$; sums stay correct over 470 switches with a 1\,ms quantum \\
+blocking & 2 & One \code{sleep} stops all uthreads but not pthreads (Table~\ref{tab:block}) \\
+race & 2 & Updates are lost without the mutex and none with it (Table~\ref{tab:race}) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Effect of a Blocking Call}
+One thread calls \code{sleep(2)} while two others do a fixed busy loop. Table~\ref{tab:block} shows that with
+uthreads the other two could not even start until the sleep ended, although preemption was on: the timer counts the
+process's CPU time, and a sleeping process uses none. With pthreads they finished in under 0.1\,s.
+
+\begin{table}[t]
+\caption{Start and end times with one sleeping thread (s)}
+\label{tab:block}
+\centering
+\footnotesize
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+ & \multicolumn{2}{c}{uthreads} & \multicolumn{2}{c}{pthreads} \\
+\cmidrule(lr){2-3}\cmidrule(l){4-5}
+Thread & start & end & start & end \\
+\midrule
+A, \code{sleep(2)} & 0.000 & 2.002 & 0.000 & 2.001 \\
+B, busy work & 2.002 & 2.170 & 0.000 & 0.072 \\
+C, busy work & 2.013 & 2.174 & 0.000 & 0.073 \\
+Whole run & \multicolumn{2}{c}{2.174} & \multicolumn{2}{c}{2.002} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Race Condition and Mutex}
+Three threads each add one to a shared counter 300{,}000 times with a 1\,ms quantum. The addition is a read, a short
+delay and a write, so a switch in between lets a thread overwrite the others' work. Without the mutex 66\% of the
+updates were lost; with it the total was exact, at the price of more switches (Table~\ref{tab:race}).
+
+\begin{table}[t]
+\caption{Shared counter, expected total 900{,}000}
+\label{tab:race}
+\centering
+\footnotesize
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+ & Final value & Lost updates & Switches \\
+\midrule
+Without mutex & 305{,}654 & 594{,}346 & 185 \\
+With mutex & 900{,}000 & 0 & 884 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Comparison with POSIX Threads}
+Fig.~\ref{fig:bench} shows the three benchmarks.
+
+\begin{figure*}[t]
+\centering
+\input{figures/bench}
+\caption{uthreads against pthreads (mean of five runs). Lower is better in all three.}
+\label{fig:bench}
+\end{figure*}
+
+\textbf{Creation.} Creating and joining empty threads (10, 100 and 1000, in batches of at most 63 for both libraries)
+cost 2.5 to 4.1\,\textmu s per uthread against 30.9 to 53.7\,\textmu s per pthread, a factor of 7.5 to 14.5. A
+uthread needs only an allocation and a prepared context; a pthread needs a new kernel thread.
+
+\textbf{Context switch.} Two uthreads yielding to each other cost 785\,ns per switch. Two pthreads pinned to one
+processor and calling \code{sched\_yield} cost 477\,ns; the kernel counted 400{,}005 context switches for 400{,}000
+calls, so each call did switch. Section~\ref{sec:discussion} explains the difference.
+
+\textbf{CPU-bound work.} A job of $8\times10^{8}$ arithmetic steps was split over 1, 2 and 4 threads
+(Table~\ref{tab:cpu}). uthreads gained nothing beyond run-to-run noise, since they share one core, while pthreads
+used several.
+
+\begin{table}[t]
+\caption{CPU-bound job: wall-clock time and speedup}
+\label{tab:cpu}
+\centering
+\footnotesize
+\begin{tabular}{@{}ccccc@{}}
+\toprule
+Threads & \multicolumn{2}{c}{uthreads} & \multicolumn{2}{c}{pthreads} \\
+\cmidrule(lr){2-3}\cmidrule(l){4-5}
+ & ms & speedup & ms & speedup \\
+\midrule
+1 & 958.7 & 1.00 & 874.6 & 1.00 \\
+2 & 814.4 & 1.18 & 436.6 & 2.00 \\
+4 & 858.6 & 1.12 & 274.0 & 3.19 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Scheduling Behaviour}\label{sec:sched}
+Fig.~\ref{fig:sched} shows who held the processor in three recorded runs, and Table~\ref{tab:metrics} gives the
+times for all six. The median running segment was \SliceTen\,ms with the 10\,ms quantum and \SliceTwo\,ms with the
+2\,ms quantum, close to the values requested.
+
+\begin{figure}[t]
+\centering
+\input{figures/schedule}
+\caption{Recorded schedules; one row per thread, time in ms.}
+\label{fig:sched}
+\end{figure}
+
+\begin{table*}[t]
+\caption{Recorded response and turnaround times (ms); one run each, all threads created at time 0}
+\label{tab:metrics}
+\centering
+\footnotesize
+\begin{tabular}{@{}lrr rrrr rrrr@{}}
+\toprule
+ & & & \multicolumn{4}{c}{Response time} & \multicolumn{4}{c}{Turnaround time} \\
+\cmidrule(lr){4-7}\cmidrule(l){8-11}
+Run & Total & Switches & T1 & T2 & T3 & Mean & T1 & T2 & T3 & Mean \\
+\midrule
+\rowsfrom{figures/metrics.tex}
+\bottomrule
+\end{tabular}
+\end{table*}
+
+The recording shows the usual round-robin trade-off. Preemption cut the mean response time from \RespCoop\,ms in the
+cooperative run to \RespTen\,ms (10\,ms quantum) and \RespTwo\,ms (2\,ms quantum). The mean turnaround time rose from
+\TurnCoop\,ms to \TurnTen\,ms and \TurnTwo\,ms, because with equal threads taking turns all of them finish near the
+end. The price of shorter turns is more switches: \SwCoop, \SwTen\ and \SwTwo\ respectively.
+
+Fig.~\ref{fig:blockrec} repeats the blocking experiment with a one-second sleep. The second thread finished after
+\SecondU\,ms with uthreads and after \SecondP\,ms with pthreads.
+
+\begin{figure*}[t]
+\centering
+\input{figures/blocking}
+\caption{Recorded runs with a one-second \code{sleep} in T1 (hatched), on the same time scale.}
+\label{fig:blockrec}
+\end{figure*}
+
+\section{Discussion}\label{sec:discussion}
+\textbf{Why was a user-level switch not cheaper?} A switch done purely in user space avoids the kernel, which is the
+usual argument for user threads~\cite{anderson,silberschatz}. Ours does not avoid it. Each yield makes three system
+calls: \code{sigprocmask} to block the timer, the signal-mask save and restore inside the GNU C library's
+\code{swapcontext}, and \code{sigprocmask} to unblock. \code{sched\_yield} is a single call. As a check, the two calls
+made by the library itself were removed in a scratch copy, in a separate earlier run: a uthread switch then cost
+362\,ns against 364\,ns for \code{sched\_yield}. The calls cannot simply be left out, because preemption relies on
+them. A switch written in assembly that did not save the signal mask, with a software flag instead of
+\code{sigprocmask}, would be the way to obtain the expected advantage.
+
+\textbf{Preemption and the C library.} The library protects its own table, not the C library. A timer can stop a
+thread inside \code{printf} or \code{malloc} and let another enter the same function. The busy test threads therefore
+print with \code{write}~\cite{signalsafety}. The race test shows the same hazard for the program's own data.
+
+\textbf{Memory checking.} Under Valgrind 3.22 every test freed all heap memory. Valgrind at first reported errors on
+thread stacks because it did not know that allocated blocks were used as stacks; after each stack was registered in a
+scratch copy, every test reported no errors. Under Valgrind the timing check of the blocking test fails, because the
+slowdown changes the order of events. All tests also passed on x86-64 Ubuntu under processor emulation; no real
+x86-64 hardware was used.
+
+\section{Limitations}
+\begin{itemize}
+\item A blocking system call blocks every uthread, and no more than one core is ever used.
+\item Functions that are not reentrant must not be called under preemption without protection, and \code{errno} is
+shared by all uthreads.
+\item The mutex has no waiting queue and no owner check; a thread that locks it twice waits for itself without a
+deadlock message, because it still counts as ready.
+\item Stacks are a fixed 64\,KB with no guard page.
+\item A finished thread keeps its slot and stack until it is joined.
+\item The visualiser infers switches from gaps in time stamps, so gaps shorter than 1.5\,ms are not seen.
+\end{itemize}
+
+\section{Conclusion and Future Work}
+A working many-to-one thread library with preemption fits in a few hundred lines of C. Measurement confirmed the
+textbook weaknesses of the model, namely that one blocking call stops everything and that there is no parallelism,
+and its strength in creation cost. It did not confirm cheap switching for this implementation, because the portable
+context functions and the signal masking enter the kernel. Natural next steps are an assembly context switch,
+wrappers that turn blocking input and output into non-blocking operations, a wait queue for the mutex, guard pages
+for stacks, and eventually several kernel threads, giving a many-to-many model.
+
+\section*{Contributions}
+The work was divided equally.
+
+\begin{center}
+\footnotesize
+\begin{tabular}{@{}L{1.9cm}L{6.1cm}@{}}
+\toprule
+Member & Part \\
+\midrule
+Sehrosh Riaz & Library core (thread table, create, yield, exit, join, self, scheduler, context switching, wrapper), the
+basic and edge tests, and the \code{Makefile} \\
+Aliyan Zulfiqar & Timer and signal handling, critical sections and the mutex; preemption, blocking and race tests; the
+benchmark, \code{run\_all.sh} and the charts \\
+Both & Visualiser, documentation and this report \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{thebibliography}{00}
+\bibitem{silberschatz} A.~Silberschatz, P.~B. Galvin, and G.~Gagne, \emph{Operating System Concepts}, 10th~ed.
+Hoboken, NJ, USA: Wiley, 2018.
+\bibitem{nptl} U.~Drepper and I.~Molnar, ``The native POSIX thread library for Linux,'' Red Hat, white paper, 2003.
+\bibitem{anderson} T.~E. Anderson, B.~N. Bershad, E.~D. Lazowska, and H.~M. Levy, ``Scheduler activations: Effective
+kernel support for the user-level management of parallelism,'' \emph{ACM Trans. Comput. Syst.}, vol.~10, no.~1,
+pp.~53--79, 1992.
+\bibitem{engelschall} R.~S. Engelschall, ``Portable multithreading: The signal stack trick for user-space thread
+creation,'' in \emph{Proc. USENIX Annu. Tech. Conf.}, 2000.
+\bibitem{capriccio} R.~von Behren, J.~Condit, F.~Zhou, G.~C. Necula, and E.~Brewer, ``Capriccio: Scalable threads for
+Internet services,'' in \emph{Proc. 19th ACM Symp. Operating Systems Principles}, 2003.
+\bibitem{effectivego} The Go Authors, ``Effective Go: Goroutines,'' \url{https://go.dev/doc/effective_go}.
+\bibitem{getcontext} Linux man-pages project, ``getcontext(3).''
+\bibitem{makecontext} Linux man-pages project, ``makecontext(3) and swapcontext(3).''
+\bibitem{setitimer} Linux man-pages project, ``setitimer(2).''
+\bibitem{sigprocmask} Linux man-pages project, ``sigprocmask(2).''
+\bibitem{signalsafety} Linux man-pages project, ``signal-safety(7).''
+\end{thebibliography}
+
+\appendices
+\section{Reproducing the Results}
+The library needs Linux with \code{gcc} and \code{make}. In the project folder:
+\begin{lstlisting}[language=sh]
+make
+./run_all.sh
+./visual
+./visual 20 5
+\end{lstlisting}
+{\raggedright
+\code{run\_all.sh} builds everything, runs the tests and the benchmark and writes their output to \code{results/}.
+The program \code{visual} records the six runs and writes \code{visualizer/trace.js}; \code{visualizer/index.html} opens in any
+browser. The figures drawn from data are generated by \code{docs/report/latex/build\_figures.py}. Timings differ
+between machines and between runs.\par}
+
+\end{document}

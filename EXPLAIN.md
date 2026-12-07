@@ -129,7 +129,7 @@ Sets the int back to 0 with the signal blocked. A thread waiting in
 | `say` | test_preempt.c | prints one line with `snprintf` + `write`. `printf` is not used inside preempted threads (see question 7) |
 | `worker` | test_preempt.c | 8 chunks of busy counting with no yield; at the end it notes how far the other threads were |
 | `run` | test_preempt.c | starts the 3 workers with preemption on or off and returns the switch count |
-| `nothing`, `set_flag`, `summer` | test_edge.c | empty thread, thread that returns without exit, thread that adds 1..60000000 |
+| `nothing`, `set_flag`, `summer` | test_edge.c | empty thread, thread that returns without exit, thread that adds 1..400000000 |
 | `adder` | test_race.c | reads the shared counter, wastes a little time, writes back counter + 1, 300,000 times; takes the mutex around that if `use_mutex` is set |
 | `run` | test_race.c | starts 3 adders with a 1 ms quantum, with or without the mutex, and returns the final counter |
 | `sleeper`, `quick` | test_blocking.c | thread that calls `sleep(2)`, thread that does a short busy loop; both note start and end time |

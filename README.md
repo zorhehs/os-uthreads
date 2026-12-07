@@ -19,6 +19,7 @@ and its fix.
 | `bench.c` | uthreads vs pthreads comparison |
 | `visual.c`, `visualizer/` | visual simulation: records a real run and replays it as an animated scheduler page in a browser |
 | `Makefile`, `run_all.sh` | build and run everything |
+| `docs/report/` | the project report in IEEE conference format (`report.pdf`) and its LaTeX source |
 | `EXPLAIN.md` | every function explained, viva questions, small changes |
 | `results/` | saved output of every program from a real run |
 | `charts/` | bar charts of the benchmark numbers in `results/bench.csv`, as SVG and PNG |
@@ -539,7 +540,8 @@ Two more checks were run on copies of the final code. Their output is not in
 
 ## Sources
 
-The code was written from scratch. Only these were used:
+The library, the tests and the benchmark were written from scratch. Only these
+were used for them:
 
 - The course textbook, chapter on threads: the idea of user-level threads
   and the many-to-one model.
@@ -549,6 +551,12 @@ The code was written from scratch. Only these were used:
   `pthread_join(3)`, `pthread_setaffinity_np(3)`, `pthread_barrier_wait(3)`,
   `sched_yield(2)`, `clock_gettime(2)`, `getrusage(2)`, `sleep(3)`.
 
+For the visualizer, these pages describe what it calls:
+
+- Linux man pages: `isatty(3)`, `snprintf(3)`, `strftime(3)`, and the thread,
+  timing and sleeping pages above.
+- MDN Web Docs: SVG, `requestAnimationFrame` and `IntersectionObserver`.
+
 ## Which member wrote which part
 
 The work was divided equally between the two members.
@@ -557,4 +565,4 @@ The work was divided equally between the two members.
 |---|---|
 | Shehroz Riaz | Library core in `uthread.h` and `uthread.c`: the thread control block and thread table, `uthread_create`, `uthread_yield`, `uthread_exit`, `uthread_join`, `uthread_self`, the round-robin scheduler (`pick_next`, `schedule`), context switching with `ucontext`, and the `wrapper` function. Tests `test_basic.c` and `test_edge.c`, and the `Makefile`. |
 | Aliyan Zulfiqar | Preemption and comparison: the timer and signal parts of `uthread.c` (`uthread_init`, `on_tick`, `lock`, `unlock`) and the mutex extension. Tests `test_preempt.c`, `test_blocking.c` and `test_race.c`, the benchmark `bench.c`, `run_all.sh`, and the charts. |
-| Both | `README.md`, `EXPLAIN.md` and the report, each member writing the parts about their own code. |
+| Both | The visualizer (`visual.c` and `visualizer/`). `README.md`, `EXPLAIN.md` and the report, each member writing the parts about their own code. |

@@ -1,0 +1,47 @@
+\begin{tikzpicture}
+\node[font=\scriptsize\bfseries] at (2.35,3.55) {(a) Create and join, \textmu s per thread};
+\draw (0,0) -- (4.7,0);
+\fill[fill=thread1] (0.443,0) rectangle (0.743,0.193);
+\node[anchor=west,rotate=90,font=\tiny] at (0.593,0.213) {4.1};
+\fill[fill=black!30] (0.823,0) rectangle (1.123,1.450);
+\node[anchor=west,rotate=90,font=\tiny] at (0.973,1.470) {30.9};
+\node[below,font=\scriptsize] at (0.783,0) {N=10};
+\fill[fill=thread1] (2.010,0) rectangle (2.310,0.175);
+\node[anchor=west,rotate=90,font=\tiny] at (2.160,0.195) {3.7};
+\fill[fill=black!30] (2.390,0) rectangle (2.690,2.516);
+\node[anchor=west,rotate=90,font=\tiny] at (2.540,2.536) {53.7};
+\node[below,font=\scriptsize] at (2.350,0) {N=100};
+\fill[fill=thread1] (3.577,0) rectangle (3.877,0.118);
+\node[anchor=west,rotate=90,font=\tiny] at (3.727,0.138) {2.5};
+\fill[fill=black!30] (3.957,0) rectangle (4.257,1.709);
+\node[anchor=west,rotate=90,font=\tiny] at (4.107,1.729) {36.4};
+\node[below,font=\scriptsize] at (3.917,0) {N=1000};
+\end{tikzpicture}\hfill
+\begin{tikzpicture}
+\node[font=\scriptsize\bfseries] at (2.35,3.55) {(b) One switch, ns};
+\draw (0,0) -- (4.7,0);
+\fill[fill=thread1] (2.010,0) rectangle (2.310,2.561);
+\node[anchor=west,rotate=90,font=\tiny] at (2.160,2.581) {785};
+\fill[fill=black!30] (2.390,0) rectangle (2.690,1.557);
+\node[anchor=west,rotate=90,font=\tiny] at (2.540,1.577) {477};
+\node[below,font=\scriptsize] at (2.350,0) {2 threads};
+\end{tikzpicture}\hfill
+\begin{tikzpicture}
+\node[font=\scriptsize\bfseries] at (2.35,3.55) {(c) CPU-bound job, ms};
+\draw (0,0) -- (4.7,0);
+\fill[fill=thread1] (0.443,0) rectangle (0.743,2.568);
+\node[anchor=west,rotate=90,font=\tiny] at (0.593,2.588) {959};
+\fill[fill=black!30] (0.823,0) rectangle (1.123,2.343);
+\node[anchor=west,rotate=90,font=\tiny] at (0.973,2.363) {875};
+\node[below,font=\scriptsize] at (0.783,0) {T=1};
+\fill[fill=thread1] (2.010,0) rectangle (2.310,2.181);
+\node[anchor=west,rotate=90,font=\tiny] at (2.160,2.201) {814};
+\fill[fill=black!30] (2.390,0) rectangle (2.690,1.169);
+\node[anchor=west,rotate=90,font=\tiny] at (2.540,1.189) {437};
+\node[below,font=\scriptsize] at (2.350,0) {T=2};
+\fill[fill=thread1] (3.577,0) rectangle (3.877,2.300);
+\node[anchor=west,rotate=90,font=\tiny] at (3.727,2.320) {859};
+\fill[fill=black!30] (3.957,0) rectangle (4.257,0.734);
+\node[anchor=west,rotate=90,font=\tiny] at (4.107,0.754) {274};
+\node[below,font=\scriptsize] at (3.917,0) {T=4};
+\end{tikzpicture}\par\vspace{2pt}{\scriptsize\textcolor{thread1}{\rule{8pt}{6pt}}~uthreads\quad\textcolor{black!30}{\rule{8pt}{6pt}}~pthreads}
